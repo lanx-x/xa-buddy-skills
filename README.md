@@ -2,6 +2,10 @@
 
 Official extension skills monorepo for [xa-buddy](https://github.com/lanx-x/xa-buddy).
 
+## Rust SDK
+
+Clone the xa-buddy core into `../xa-companion` alongside this repository. Rust skills use its `sdk/rust/xa-skill-sdk` directly. The SDK re-exports the skill HTTP types. Release builds check out the core separately. Publish changes to core before tagging skills that use them.
+
 ## Skills
 
 | Skill | ID | Runtime | Tag Pattern |

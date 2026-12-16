@@ -1745,16 +1745,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
-name = "xa-protocol"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
- "uuid",
-]
-
-[[package]]
 name = "xa-skill-llm"
 version = "0.1.0"
 dependencies = [
@@ -1769,7 +1759,6 @@ dependencies = [
  "tokio-stream",
  "tracing",
  "uuid",
- "xa-protocol",
  "xa-skill-sdk",
 ]
 
@@ -1788,8 +1777,16 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
- "xa-protocol",
  "xa-skill-sdk",
+]
+
+[[package]]
+name = "xa-skill-protocol"
+version = "0.1.5"
+dependencies = [
+ "serde",
+ "serde_json",
+ "xa-speaker-types",
 ]
 
 [[package]]
@@ -1806,13 +1803,12 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
- "xa-protocol",
  "xa-skill-sdk",
 ]
 
 [[package]]
 name = "xa-skill-sdk"
-version = "0.1.0"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1825,7 +1821,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
- "xa-protocol",
+ "xa-skill-protocol",
 ]
 
 [[package]]
@@ -1833,10 +1829,18 @@ name = "xa-skill-wol"
 version = "0.1.0"
 dependencies = [
  "axum",
- "reqwest",
  "serde",
  "serde_json",
+ "thiserror",
  "tokio",
+ "xa-skill-sdk",
+]
+
+[[package]]
+name = "xa-speaker-types"
+version = "0.1.5"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

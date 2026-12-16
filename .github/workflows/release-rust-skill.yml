@@ -41,6 +41,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Checkout shared Rust SDK
+        uses: actions/checkout@v4
+        with:
+          repository: lanx-x/xa-buddy
+          path: .xa-core
+          persist-credentials: false
+      - name: Locate SDK in CI workspace
+        run: sed -i 's|../xa-companion/sdk/rust/|.xa-core/sdk/rust/|' Cargo.toml
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:

@@ -16,7 +16,7 @@ use futures_util::stream;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 use uuid::Uuid;
-use xa_protocol::skill::{
+use xa_skill_sdk::{
     CoreDynamicTriggersRequest, CoreMediaPlayRequest, CoreMediaStopRequest, MediaEventKind,
     MediaEventRequest, VoiceInvokeRequest, VoiceInvokeResponse,
 };

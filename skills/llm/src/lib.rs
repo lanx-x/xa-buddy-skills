@@ -17,7 +17,7 @@ use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
 use tracing::{info, warn};
 use uuid::Uuid;
-use xa_protocol::skill::{CoreSpeakRequest, VoiceInvokeRequest, VoiceInvokeResponse, priority};
+use xa_skill_sdk::{CoreSpeakRequest, VoiceInvokeRequest, VoiceInvokeResponse, priority};
 use xa_skill_sdk::{SkillContext, SkillHandler, SkillRuntime};
 
 const DEFAULT_SYSTEM_PROMPT: &str = "你是部署在小爱音箱上的中文语音助手。请用简洁、自然、口语化的中文回答，控制在120字以内，不要使用Markdown符号或列表标记。";
@@ -513,6 +513,8 @@ impl SkillHandler for LlmSkill {
             return Ok(VoiceInvokeResponse {
                 handled: true,
                 reply: Some("好的，已退出对话".to_string()),
+                actions: Vec::new(),
+                reply_audio: None,
                 continue_session: false,
                 session_timeout_secs: None,
             });
@@ -528,6 +530,8 @@ impl SkillHandler for LlmSkill {
                 } else {
                     "已清空当前对话上下文".to_string()
                 }),
+                actions: Vec::new(),
+                reply_audio: None,
                 continue_session: req.in_session && multi_turn,
                 session_timeout_secs: Some(session_timeout_secs),
             });
@@ -557,6 +561,8 @@ impl SkillHandler for LlmSkill {
                 return Ok(VoiceInvokeResponse {
                     handled: true,
                     reply: Some(format!("已将默认大模型切换为 {}", target.name)),
+                    actions: Vec::new(),
+                    reply_audio: None,
                     continue_session: req.in_session && multi_turn,
                     session_timeout_secs: Some(session_timeout_secs),
                 });
@@ -584,6 +590,8 @@ impl SkillHandler for LlmSkill {
             Ok((_provider, reply)) => Ok(VoiceInvokeResponse {
                 handled: true,
                 reply: Some(reply),
+                actions: Vec::new(),
+                reply_audio: None,
                 continue_session: multi_turn,
                 session_timeout_secs: if multi_turn {
                     Some(session_timeout_secs)

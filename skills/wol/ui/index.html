@@ -170,7 +170,7 @@
           const sel = document.getElementById('fVia');
           const cur = sel.value;
           sel.innerHTML = '<option value="server">服务端直发 (server)</option>' +
-            devs.filter(d => !d.hidden).map(d => `<option value="${esc(d.device_id)}">由音箱代发: ${esc(d.name || d.device_id)} (${esc(d.device_id)})</option>`).join('');
+            devs.filter(d => !d.hidden && d.speaker_caps?.send_udp).map(d => `<option value="${esc(d.device_id)}">由音箱代发: ${esc(d.name || d.device_id)} (${esc(d.device_id)})</option>`).join('');
           if (cur) sel.value = cur;
         }
         const cfg = await cRes.json();
@@ -225,7 +225,12 @@
       document.getElementById('fMac').value = h.mac || '';
       document.getElementById('fBroadcast').value = h.broadcast || '255.255.255.255';
       document.getElementById('fPort').value = h.port || 9;
-      document.getElementById('fVia').value = h.via_device_id || 'server';
+      const via = document.getElementById('fVia');
+      const id = h.via_device_id || 'server';
+      if (![...via.options].some(option => option.value === id)) {
+        via.add(new Option('音箱不可用 · ' + id, id));
+      }
+      via.value = id;
     }
 
     function resetForm() {

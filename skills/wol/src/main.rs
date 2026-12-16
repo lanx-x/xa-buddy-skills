@@ -1,10 +1,11 @@
 use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
+mod packet;
+use xa_skill_sdk::{CoreClient, UdpDatagram};
 
 use axum::extract::{Path as AxumPath, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -55,22 +56,12 @@ struct VoiceInvokeResponse {
     reply: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
-struct CoreWolRequest {
-    mac: String,
-    broadcast: String,
-    port: u16,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    via_device_id: Option<String>,
-}
-
 #[derive(Clone)]
 struct AppState {
     config: Arc<RwLock<WolConfig>>,
     config_path: PathBuf,
-    core_api_url: String,
+    core: CoreClient,
     skill_secret: String,
-    http: reqwest::Client,
 }
 
 impl AppState {
@@ -111,21 +102,28 @@ impl AppState {
         None
     }
 
-    async fn send_wol(&self, device_id: &str, req: &CoreWolRequest) -> Result<(), String> {
-        let url = format!("{}/speaker/{}/wol", self.core_api_url, device_id);
-        let resp = self
-            .http
-            .post(&url)
-            .header(header::AUTHORIZATION, format!("Bearer {}", self.skill_secret))
-            .json(req)
-            .send()
-            .await
-            .map_err(|e| format!("POST {url} failed: {e}"))?;
-        if !resp.status().is_success() {
-            let status = resp.status();
-            let body = resp.text().await.unwrap_or_default();
-            return Err(format!("Core send_wol failed ({status}): {body}"));
+    async fn wake(&self, device_id: &str, host: &WolHost) -> Result<(), String> {
+        let mac = packet::parse_mac(&host.mac).map_err(|e| e.to_string())?;
+        let packet = UdpDatagram {
+            address: host.broadcast.parse().map_err(|_| "请填写 IPv4 地址")?,
+            port: host.port,
+            payload: packet::build_magic_packet(mac).to_vec(),
+        };
+        if device_id != "server" {
+            return self
+                .core
+                .send_udp(device_id, &packet)
+                .await
+                .map_err(|e| e.to_string());
         }
+        let socket = tokio::net::UdpSocket::bind("0.0.0.0:0")
+            .await
+            .map_err(|e| e.to_string())?;
+        socket.set_broadcast(true).map_err(|e| e.to_string())?;
+        socket
+            .send_to(&packet.payload, (packet.address, packet.port))
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
 }
@@ -143,7 +141,8 @@ fn load_config_from_disk(path: &Path) -> Result<WolConfig, String> {
 
 fn save_config_to_disk(path: &Path, cfg: &WolConfig) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("create dir {parent:?} failed: {e}"))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("create dir {parent:?} failed: {e}"))?;
     }
     let body = serde_json::to_string_pretty(cfg).map_err(|e| format!("serialize failed: {e}"))?;
     let tmp = path.with_extension("json.tmp");
@@ -200,18 +199,7 @@ async fn handle_voice(
     });
     let path_dev = via.as_deref().unwrap_or("server");
 
-    if let Err(err) = state
-        .send_wol(
-            path_dev,
-            &CoreWolRequest {
-                mac: host.mac.clone(),
-                broadcast: host.broadcast.clone(),
-                port: host.port,
-                via_device_id: via.clone(),
-            },
-        )
-        .await
-    {
+    if let Err(err) = state.wake(path_dev, &host).await {
         return Err((
             StatusCode::BAD_GATEWAY,
             Json(serde_json::json!({ "error": err })),
@@ -301,18 +289,7 @@ async fn api_wake_host(
         .or_else(|| Some("server".to_string()));
     let path_dev = via.as_deref().unwrap_or("server");
 
-    match state
-        .send_wol(
-            path_dev,
-            &CoreWolRequest {
-                mac: host.mac.clone(),
-                broadcast: host.broadcast.clone(),
-                port: host.port,
-                via_device_id: via.clone(),
-            },
-        )
-        .await
-    {
+    match state.wake(path_dev, &host).await {
         Ok(()) => Json(serde_json::json!({
             "ok": true,
             "host": host.name,
@@ -343,17 +320,11 @@ async fn main() {
     );
     let _ = std::fs::create_dir_all(&data_dir);
 
-    let http = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .build()
-        .expect("build reqwest client");
-
     let state = AppState {
         config: Arc::new(RwLock::new(WolConfig::default())),
         config_path,
-        core_api_url,
+        core: CoreClient::new(core_api_url, skill_secret.clone()).expect("core client"),
         skill_secret,
-        http,
     };
 
     match state.reload_config() {

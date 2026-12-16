@@ -7,7 +7,8 @@ description = "Wake-on-LAN (WoL) skill for xa-buddy"
 
 [dependencies]
 axum = "0.8"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+xa-skill-sdk.workspace = true
+thiserror.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }

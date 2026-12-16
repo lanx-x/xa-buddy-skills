@@ -1,8 +1,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/xa-protocol",
-    "crates/xa-skill-sdk",
     "skills/llm",
     "skills/music",
     "skills/radio",
@@ -16,8 +14,7 @@ license = "MIT"
 authors = ["xa-buddy contributors"]
 
 [workspace.dependencies]
-xa-protocol = { path = "crates/xa-protocol" }
-xa-skill-sdk = { path = "crates/xa-skill-sdk" }
+xa-skill-sdk = { path = "../xa-companion/sdk/rust/xa-skill-sdk" }
 
 anyhow = "1.0"
 async-trait = "0.1"
