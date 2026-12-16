@@ -1,4 +1,4 @@
-# xa-skills
+# xa-buddy-skills
 
 Official extension skills monorepo for [xa-buddy](https://github.com/lanx-x/xa-buddy).
 

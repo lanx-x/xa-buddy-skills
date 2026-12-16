@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Open or update a PR in lanx-x/xa-buddy-registry for a released skill from xa-skills."""
+"""Open or update a PR in lanx-x/xa-buddy-registry for a released skill from xa-buddy-skills."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def main() -> None:
     ap.add_argument("--asset-map", required=True, help="JSON dict of platform -> filename")
     ap.add_argument("--min-server-version", default="0.1.3")
     ap.add_argument("--registry-repo", default="lanx-x/xa-buddy-registry")
-    ap.add_argument("--source-repo", default=os.environ.get("GITHUB_REPOSITORY", "lanx-x/xa-skills"))
+    ap.add_argument("--source-repo", default=os.environ.get("GITHUB_REPOSITORY", "lanx-x/xa-buddy-skills"))
     args = ap.parse_args()
 
     token = os.environ.get("REGISTRY_PR_TOKEN", "").strip()
@@ -61,15 +61,15 @@ def main() -> None:
         },
     }
 
-    branch = f"xa-skills/{skill_id}-{version}"
+    branch = f"xa-buddy-skills/{skill_id}-{version}"
     tmp_dir = Path(tempfile.mkdtemp(prefix="xa-reg-pr-"))
     try:
         env = os.environ.copy()
         env["GH_TOKEN"] = token
         clone_url = f"https://x-access-token:{token}@github.com/{args.registry_repo}.git"
         run(["git", "clone", "--depth", "1", clone_url, str(tmp_dir)], env=env)
-        run(["git", "config", "user.name", "xa-skills-bot"], cwd=tmp_dir, env=env)
-        run(["git", "config", "user.email", "xa-skills-bot@users.noreply.github.com"], cwd=tmp_dir, env=env)
+        run(["git", "config", "user.name", "xa-buddy-skills-bot"], cwd=tmp_dir, env=env)
+        run(["git", "config", "user.email", "xa-buddy-skills-bot@users.noreply.github.com"], cwd=tmp_dir, env=env)
         run(["git", "checkout", "-B", branch], cwd=tmp_dir, env=env)
 
         target_file = tmp_dir / "skills" / f"{skill_id}.json"
