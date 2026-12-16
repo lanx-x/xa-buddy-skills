@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>网络电台 - xa-buddy</title>
+  <script>
+    // Resolve the theme before any panel content can paint.
+    (() => {
+      let theme;
+      try { theme = window.parent.document.documentElement.dataset.theme; } catch {}
+      if (theme !== 'light' && theme !== 'dark') {
+        try { theme = localStorage.getItem('xa-theme'); } catch {}
+      }
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #f5f6f7;
+      --card: #ffffff;
+      --border: #dce0e5;
+      --text: #414b55;
+      --muted: #657381;
+      --accent: #057feb;
+      --ok: #10b981;
+      --danger: #f43f5e;
+    }
+    html { background: var(--bg); }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px clamp(8px, 3%, 20px);
+      font-family: Verdana, Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    .panel { display: flex; flex-direction: column; gap: 16px; }
+    .panel-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .panel-header > * { min-width: 0; max-width: 100%; }
+    .panel-header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 18px; }
+    .panel > .toast:empty { display: none; }
+    h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; color: var(--text); }
+    h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: #252f39; }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      border-radius: 5px;
+      padding: 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 150px; }
+    input[type="text"], input[type="url"] { width: 100%; }
+    .meta { font-size: 12px; color: var(--muted); }
+    .toast { font-size: 12px; color: var(--ok); min-height: 18px; font-weight: 500; }
+    .toast.err { color: var(--danger); }
+
+    .now-playing {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 3px;
+      background: rgba(5, 114, 206, 0.08);
+      border: 1px solid rgba(5, 114, 206, 0.22);
+      margin-top: 12px;
+    }
+    .station-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, max(350px, (100% - 32px) / 3)), 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .station-grid > :is(.empty, .meta) { grid-column: 1 / -1; }
+    .station-card {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr);
+      gap: 14px;
+      padding: 16px;
+      border-radius: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      align-items: center;
+    }
+    .station-card .cover { width: 52px; height: 52px; }
+    .station-card .station-title { font-size: 14px; line-height: 20px; white-space: normal; overflow-wrap: anywhere; }
+    .station-card .station-sub { margin-top: 5px; line-height: 18px; }
+    .station-actions { grid-column: 1 / -1; justify-content: flex-end; }
+    .station-actions button { min-width: 68px; }
+    .station-placeholder { display: grid; place-items: center; color: var(--muted); }
+    .station-placeholder svg { width: 28px; height: 28px; }
+    .station-card.active {
+      border-color: var(--accent);
+      background: rgba(5, 114, 206, 0.06);
+    }
+    .cover {
+      width: 44px;
+      height: 44px;
+      border-radius: 5px;
+      object-fit: cover;
+      background: #dce0e5;
+      flex-shrink: 0;
+    }
+    .station-body { flex: 1; min-width: 0; }
+    .station-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .station-sub {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(5, 114, 206, 0.14);
+      color: #28716f;
+      margin-left: 4px;
+    }
+    .list { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+    .saved-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 4px;
+      background: #f5f6f7;
+      border: 1px solid #dce0e5;
+      flex-wrap: wrap;
+    }
+    details summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      user-select: none;
+    }
+    .empty {
+      padding: 18px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      border: 1px dashed var(--border);
+      border-radius: 3px;
+    }
+
+    /* Dark theme */
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #111519;
+      --card: #1b2127;
+      --border: #2b343d;
+      --text: #f0f3f5;
+      --muted: #94a3b8;
+      --accent: #8dbfff;
+      --ok: #34d399;
+      --danger: #fb7185;
+    }
+    html[data-theme="dark"] h3 { color: #f0f3f5; }
+    html[data-theme="dark"] .card { border-color: #2b343d; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+    html[data-theme="dark"] .field label { color: #cbd5e1; }
+    html[data-theme="dark"] .station-card, html[data-theme="dark"] .saved-item { background: #20272e; border-color: #303942; }
+    html[data-theme="dark"] .station-card.active { background: rgba(87, 165, 164, 0.14); border-color: #8dbfff; }
+    html[data-theme="dark"] .now-playing { background: rgba(87, 165, 164, 0.12); border-color: rgba(87, 165, 164, 0.32); }
+    html[data-theme="dark"] .cover { background: #252f39; }
+    html[data-theme="dark"] .badge { background: rgba(87, 165, 164, 0.2); color: #a5b4fc; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+    .card { border-radius: 4px; padding: 16px; box-shadow: none; border-color: var(--border); }
+    .field { gap: 6px; }
+  </style>
+  <link rel="stylesheet" href="/controls.css" />
+  <script src="/panel-dialog.js"></script>
+</head>
+<body>
+  <div class="panel">
+    <header class="panel-header">
+      <div>
+        <h2>网络电台</h2>
+        <p>浏览 radio.cn 频道，收藏常听的电台并设置语音别名。</p>
+      </div>
+      <div class="row">
+        <select id="deviceSelect" style="min-width: 180px;"></select>
+        <button class="danger" onclick="stopRadio()">停止播放</button>
+      </div>
+    </header>
+    <div id="toast" class="toast"></div>
+
+    <!-- 1. 正在播放 + 播放设置 -->
+    <div class="card">
+      <div class="between">
+        <h3 style="margin: 0;">播放状态与设置</h3>
+        <span class="meta" id="savedCountBadge">已收藏 0 个频道</span>
+      </div>
+      <div id="nowPlayingBox"></div>
+      <details style="margin-top: 12px;">
+        <summary>高级播放设置（默认音箱 / AAC 代理兼容模式）</summary>
+        <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 12px;">
+          <label class="row" style="cursor: pointer; font-size: 13px; font-weight: 600;">
+            <input id="cfgProxyStream" type="checkbox" />
+            启用 AAC 连续流代理模式（如个别音箱无法直接播放 .m3u8 时开启，无需 FFmpeg）
+          </label>
+          <div class="field">
+            <label>代理流基地址（仅开启代理模式且 Docker/跨网段时需要，如 http://10.0.0.5:37890；留空自动探测）</label>
+            <input id="cfgPublicBase" type="url" placeholder="http://10.0.0.5:37890" />
+          </div>
+          <div class="xa-actions">
+            <button onclick="saveSettings()">保存播放设置</button>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- 2. 我的指定频道 -->
+    <div class="card">
+      <div class="between">
+        <h3 style="margin: 0;">我的指定频道（自动注册语音触发词）</h3>
+        <span class="meta">可为频道添加语音别名，如「新闻台」「交通台」</span>
+      </div>
+      <div id="savedList" class="list"></div>
+    </div>
+
+    <!-- 3. radio.cn 频道浏览 -->
+    <div class="card">
+      <div class="between" style="margin-bottom: 10px;">
+        <h3 style="margin: 0;">浏览 radio.cn 频道库</h3>
+        <button class="secondary sm" onclick="loadCatalogStations(true)">刷新直播列表</button>
+      </div>
+      <div class="row">
+        <div class="field" style="max-width: 170px;">
+          <label>地区</label>
+          <select id="provinceSelect" onchange="loadCatalogStations(false)"></select>
+        </div>
+        <div class="field" style="max-width: 170px;">
+          <label>分类</label>
+          <select id="categorySelect" onchange="loadCatalogStations(false)"></select>
+        </div>
+        <div class="field">
+          <label>搜索频道或节目</label>
+          <input id="searchInput" type="text" placeholder="输入关键词过滤，如：之声、交通、音乐..." oninput="renderCatalog()" />
+        </div>
+      </div>
+      <div id="catalogGrid" class="station-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    const API = '/skills/radio/api';
+    let config = { stations: [], default_station_id: null, default_device_id: null, proxy_stream: false, public_base_url: null };
+    let devices = [];
+    let provinces = [];
+    let categories = [];
+    let catalogStations = [];
+    let nowPlayingMap = {};
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function showToast(msg, isErr = false) {
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: 'xa:toast', level: isErr ? 'error' : 'success', message: msg }, '*');
+        return;
+      }
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = isErr ? 'toast err' : 'toast';
+    }
+
+    function selectedDeviceId() {
+      return document.getElementById('deviceSelect').value || '';
+    }
+
+    function currentProvinceName(code) {
+      const p = provinces.find(x => String(x.provinceCode) === String(code));
+      return p ? p.provinceName : (String(code) === '0' ? '国家' : String(code));
+    }
+
+    async function loadAll() {
+      try {
+        const [cfgRes, statusRes, devRes, provRes, catRes] = await Promise.all([
+          fetch(`${API}/config`),
+          fetch(`${API}/status`),
+          fetch(`${API}/devices`),
+          fetch(`${API}/catalog/provinces`),
+          fetch(`${API}/catalog/categories`),
+        ]);
+        config = await cfgRes.json();
+        const status = await statusRes.json();
+        nowPlayingMap = {};
+        for (const np of (status.now_playing || [])) {
+          nowPlayingMap[np.device_id] = np;
+        }
+        const devData = await devRes.json();
+        devices = devData.devices || [];
+        const provData = await provRes.json();
+        provinces = provData.provinces || [{ provinceCode: '0', provinceName: '国家' }];
+        const catData = await catRes.json();
+        categories = catData.categories || [{ id: '0', categoryName: '全部' }];
+
+        renderDevices();
+        renderSettings();
+        renderFilters();
+        renderNowPlaying();
+        renderSaved();
+        await loadCatalogStations(false);
+      } catch (err) {
+        showToast('加载网络电台数据失败：' + err.message, true);
+      }
+    }
+
+    function renderDevices() {
+      const sel = document.getElementById('deviceSelect');
+      if (!devices.length) {
+        sel.innerHTML = '<option value="">暂无可用音箱</option>';
+        return;
+      }
+      const preferred = config.default_device_id || (devices.find(d => d.online)?.device_id || devices[0].device_id);
+      sel.innerHTML = devices.map(d =>
+        `<option value="${esc(d.device_id)}" ${d.device_id === preferred ? 'selected' : ''}>${esc(d.name || d.device_id)}${d.online ? '' : ' (离线)'}</option>`
+      ).join('');
+      sel.onchange = () => renderNowPlaying();
+    }
+
+    function renderSettings() {
+      document.getElementById('cfgProxyStream').checked = !!config.proxy_stream;
+      document.getElementById('cfgPublicBase').value = config.public_base_url || '';
+    }
+
+    function renderFilters() {
+      const pSel = document.getElementById('provinceSelect');
+      pSel.innerHTML = provinces.map(p =>
+        `<option value="${esc(p.provinceCode)}">${esc(p.provinceName)}</option>`
+      ).join('');
+      const cSel = document.getElementById('categorySelect');
+      cSel.innerHTML = categories.map(c =>
+        `<option value="${esc(c.id)}">${esc(c.categoryName)}</option>`
+      ).join('');
+    }
+
+    function renderNowPlaying() {
+      const box = document.getElementById('nowPlayingBox');
+      const devId = selectedDeviceId();
+      const np = nowPlayingMap[devId] || Object.values(nowPlayingMap)[0];
+      if (!np) {
+        box.innerHTML = '<div class="meta" style="margin-top:8px;">当前未在播放电台。可点击下方任意频道一键收听。</div>';
+        return;
+      }
+      box.innerHTML = `
+        <div class="now-playing">
+          <div class="row" style="min-width:0; flex:1 1 250px; flex-wrap:nowrap;">
+            ${np.image ? `<img class="cover" src="${esc(np.image)}" alt="" />` : ''}
+            <div style="min-width:0; flex:1 1 250px; flex-wrap:nowrap;">
+              <div class="station-title">${esc(np.title)} <span class="badge">${np.proxied ? 'AAC 代理流' : 'HLS 直连'}</span></div>
+              <div class="station-sub">${esc(np.subtitle || '直播中')}</div>
+            </div>
+          </div>
+          <button class="danger sm" onclick="stopRadio('${esc(np.device_id)}')">停止</button>
+        </div>
+      `;
+    }
+
+    function renderSaved() {
+      document.getElementById('savedCountBadge').textContent = `已收藏 ${config.stations.length} 个频道`;
+      const container = document.getElementById('savedList');
+      if (!config.stations.length) {
+        container.innerHTML = '<div class="empty">尚未收藏指定频道，请从下方 radio.cn 频道库中添加</div>';
+        return;
+      }
+      container.innerHTML = config.stations.map(st => {
+        const isDef = config.default_station_id === st.content_id;
+        const aliasesText = (st.aliases || []).join('、');
+        return `
+          <div class="saved-item">
+            <div class="row" style="min-width:0; flex:1 1 250px; flex-wrap:nowrap;">
+              ${st.image ? `<img class="cover" src="${esc(st.image)}" alt="" />` : ''}
+              <div class="station-body">
+                <div class="station-title">
+                  ${esc(st.title)}
+                  <span class="meta" style="font-weight:400;">· ${esc(st.province_name || currentProvinceName(st.province_code))}</span>
+                  ${isDef ? '<span class="badge">默认台</span>' : ''}
+                </div>
+                <div class="station-sub">语音别名：${aliasesText ? esc(aliasesText) : '无（可直接说“播放' + esc(st.title) + '”）'}</div>
+              </div>
+            </div>
+            <div class="row">
+              <button class="sm" onclick="playStation('${esc(st.content_id)}', '${esc(st.province_code)}', '${esc(st.title)}')">播放</button>
+              <button class="secondary sm" onclick="editAliases('${esc(st.content_id)}')">别名</button>
+              ${isDef ? '' : `<button class="secondary sm" onclick="setDefaultStation('${esc(st.content_id)}')">设为默认</button>`}
+              <button class="danger sm" onclick="removeSaved('${esc(st.content_id)}')">移除</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadCatalogStations(forceRefresh) {
+      const prov = document.getElementById('provinceSelect').value || '0';
+      const cat = document.getElementById('categorySelect').value || '0';
+      const grid = document.getElementById('catalogGrid');
+      grid.innerHTML = '<div class="meta">正在从 radio.cn 加载频道列表...</div>';
+      try {
+        const url = `${API}/catalog/stations?province_code=${encodeURIComponent(prov)}&category_id=${encodeURIComponent(cat)}&refresh=${forceRefresh ? 'true' : 'false'}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '请求失败');
+        catalogStations = data.stations || [];
+        renderCatalog();
+      } catch (err) {
+        grid.innerHTML = `<div class="empty">加载失败：${esc(err.message)}</div>`;
+      }
+    }
+
+    function renderCatalog() {
+      const grid = document.getElementById('catalogGrid');
+      const kw = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const prov = document.getElementById('provinceSelect').value || '0';
+      const filtered = kw
+        ? catalogStations.filter(s => (s.title || '').toLowerCase().includes(kw) || (s.subtitle || '').toLowerCase().includes(kw))
+        : catalogStations;
+
+      if (!filtered.length) {
+        grid.innerHTML = '<div class="empty" style="grid-column: 1 / -1;">当前筛选条件下暂无电台频道</div>';
+        return;
+      }
+
+      const savedIds = new Set(config.stations.map(s => s.content_id));
+      const activeId = nowPlayingMap[selectedDeviceId()]?.content_id;
+
+      grid.innerHTML = filtered.map(s => {
+        const saved = savedIds.has(s.contentId);
+        const isActive = activeId === s.contentId;
+        return `
+          <div class="station-card ${isActive ? 'active' : ''}">
+            ${s.image ? `<img class="cover" src="${esc(s.image)}" loading="lazy" alt="" />` : '<div class="cover station-placeholder" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="7" width="20" height="14" rx="3"/><path d="M4 7 19 1M14 12h5m-5 4h3"/><circle cx="8" cy="14" r="3"/></svg></div>'}
+            <div class="station-body">
+              <div class="station-title" title="${esc(s.title)}">${esc(s.title)}</div>
+              <div class="station-sub" title="${esc(s.subtitle)}">${esc(s.subtitle || '点击播放实时收听')}</div>
+            </div>
+            <div class="row station-actions">
+              ${saved
+                ? `<button class="secondary sm" onclick="removeSaved('${esc(s.contentId)}')">取消收藏</button>`
+                : `<button class="secondary sm" onclick="addSaved('${esc(s.contentId)}', '${esc(prov)}')">+ 收藏</button>`}
+              <button class="sm" onclick="playStation('${esc(s.contentId)}', '${esc(prov)}', '${esc(s.title)}')">播放</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function persistConfig(nextCfg, successMsg) {
+      try {
+        const res = await fetch(`${API}/config`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextCfg),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '保存失败');
+        config = data;
+        renderSaved();
+        renderCatalog();
+        showToast(successMsg);
+      } catch (err) {
+        showToast('保存配置失败：' + err.message, true);
+      }
+    }
+
+    function addSaved(contentId, provinceCode) {
+      const remote = catalogStations.find(s => s.contentId === contentId);
+      if (!remote) return;
+      if (config.stations.some(s => s.content_id === contentId)) return;
+      const next = structuredClone(config);
+      next.stations.push({
+        content_id: remote.contentId,
+        province_code: String(provinceCode),
+        province_name: currentProvinceName(provinceCode),
+        title: remote.title,
+        aliases: [],
+        image: remote.image || '',
+      });
+      if (!next.default_station_id) next.default_station_id = remote.contentId;
+      persistConfig(next, `已收藏「${remote.title}」并同步语音触发词`);
+    }
+
+    function removeSaved(contentId) {
+      const next = structuredClone(config);
+      next.stations = next.stations.filter(s => s.content_id !== contentId);
+      if (next.default_station_id === contentId) {
+        next.default_station_id = next.stations[0]?.content_id || null;
+      }
+      persistConfig(next, '已移除频道');
+    }
+
+    function setDefaultStation(contentId) {
+      const next = structuredClone(config);
+      next.default_station_id = contentId;
+      persistConfig(next, '已设为默认电台');
+    }
+
+    async function editAliases(contentId) {
+      const target = config.stations.find(s => s.content_id === contentId);
+      if (!target) return;
+      const raw = await panelDialog({
+        title: '编辑语音别名', message: `为「${target.title}」设置别名，多个别名用逗号分隔。`,
+        action: '保存', value: (target.aliases || []).join(', '),
+      });
+      if (raw === null) return;
+      const aliases = raw.split(/[,，、]/).map(s => s.trim()).filter(Boolean);
+      const next = structuredClone(config);
+      const item = next.stations.find(s => s.content_id === contentId);
+      if (item) item.aliases = aliases;
+      persistConfig(next, `已更新「${target.title}」语音别名`);
+    }
+
+    function saveSettings() {
+      const next = structuredClone(config);
+      next.default_device_id = selectedDeviceId() || null;
+      next.proxy_stream = document.getElementById('cfgProxyStream').checked;
+      next.public_base_url = document.getElementById('cfgPublicBase').value.trim() || null;
+      persistConfig(next, '播放设置已保存');
+    }
+
+    async function playStation(contentId, provinceCode, title) {
+      const deviceId = selectedDeviceId();
+      if (!deviceId) {
+        showToast('请先在设备页面添加并上线小爱音箱', true);
+        return;
+      }
+      showToast(`正在获取「${title}」实时直播流并推送到音箱...`);
+      try {
+        const res = await fetch(`${API}/play`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            content_id: contentId,
+            province_code: String(provinceCode),
+            title,
+            device_id: deviceId,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '播放失败');
+        if (data.now_playing) {
+          nowPlayingMap[data.now_playing.device_id] = data.now_playing;
+        }
+        renderNowPlaying();
+        renderCatalog();
+        showToast(`正在播放：${title}`);
+      } catch (err) {
+        showToast('播放失败：' + err.message, true);
+      }
+    }
+
+    async function stopRadio(explicitDeviceId) {
+      const deviceId = explicitDeviceId || selectedDeviceId();
+      if (!deviceId) return;
+      try {
+        const res = await fetch(`${API}/stop`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ device_id: deviceId }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '停止失败');
+        delete nowPlayingMap[deviceId];
+        renderNowPlaying();
+        renderCatalog();
+        showToast('已停止播放');
+      } catch (err) {
+        showToast('停止失败：' + err.message, true);
+      }
+    }
+
+    function applyTheme(t) {
+      const mode = t === 'light' || t === 'dark' || t === 'system' ? t : 'system';
+      const resolved = mode === 'system'
+        ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : mode;
+      document.documentElement.dataset.theme = resolved;
+      document.documentElement.style.colorScheme = resolved;
+    }
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'xa:context' && e.data?.theme) {
+        applyTheme(e.data.theme);
+      }
+    });
+    try {
+      applyTheme(localStorage.getItem('xa-theme') || 'system');
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        const saved = localStorage.getItem('xa-theme') || 'system';
+        if (saved === 'system') applyTheme('system');
+      });
+    } catch {}
+
+    loadAll();
+  </script>
+</body>
+</html>

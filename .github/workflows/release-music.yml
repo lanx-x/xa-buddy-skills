@@ -1,0 +1,21 @@
+name: Release music
+
+on:
+  push:
+    tags:
+      - "music-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/release-rust-skill.yml
+    with:
+      skill_dir: skills/music
+      package_name: xa-skill-music
+      binary_name: xa-skill-music
+      has_ui: true
+      min_server_version: "0.1.3"
+    secrets: inherit

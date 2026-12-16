@@ -1,0 +1,22 @@
+[package]
+name = "xa-skill-music"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+xa-protocol.workspace = true
+xa-skill-sdk.workspace = true
+
+anyhow.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true

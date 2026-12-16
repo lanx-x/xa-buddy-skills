@@ -1,0 +1,14 @@
+id = "gua-skill"
+name = "这瓜保熟吗"
+version = "0.1.0"
+description = "当被问到“这瓜保熟吗”时回复经典台词（Python + uv 示例技能）"
+icon = "🍉"
+setup = "uv sync --frozen"
+entrypoint = "bin/start.sh"
+
+[triggers]
+priority = 50
+keywords = ["这瓜保熟吗"]
+regex = []
+events = []
+wake_words = []

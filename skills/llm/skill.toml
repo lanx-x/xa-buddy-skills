@@ -1,0 +1,27 @@
+id = "llm"
+name = "大模型对话"
+version = "0.1.0"
+description = "接入任意 OpenAI 兼容 REST API（OpenAI / DeepSeek / 通义千问 / Ollama 等），支持多 Provider 语音指定与网页对话"
+icon = "🤖"
+entrypoint = "bin/xa-skill-llm"
+ui_dir = "ui"
+
+[triggers]
+priority = 60
+keywords = [
+  "问一下",
+  "帮我问",
+  "请问",
+  "大模型",
+  "清空对话",
+  "重新开始对话",
+  "忘记刚才的对话",
+  "退出对话",
+  "结束对话",
+  "切换大模型",
+  "切换模型"
+]
+regex = [
+  "^(请)?(帮我)?(问一下|问问|问|请问|用|让)(.+)$"
+]
+events = []
