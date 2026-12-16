@@ -119,10 +119,13 @@ jobs:
           fi
 
       - name: Open PR to xa-buddy-registry
-        if: secrets.REGISTRY_PR_TOKEN != ''
         env:
           REGISTRY_PR_TOKEN: ${{ secrets.REGISTRY_PR_TOKEN }}
         run: |
+          if [ -z "${REGISTRY_PR_TOKEN:-}" ]; then
+            echo "REGISTRY_PR_TOKEN is not configured; skipping registry PR."
+            exit 0
+          fi
           python3 scripts/open_registry_pr.py \
             --skill-dir "${{ inputs.skill_dir }}" \
             --tag "${GITHUB_REF_NAME}" \
