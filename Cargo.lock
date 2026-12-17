@@ -1783,6 +1783,7 @@ dependencies = [
 [[package]]
 name = "xa-skill-protocol"
 version = "0.1.5"
+source = "git+https://github.com/lanx-x/xa-buddy.git?rev=f8804f86674a5c974abc5e8004e978e35cdb0584#f8804f86674a5c974abc5e8004e978e35cdb0584"
 dependencies = [
  "serde",
  "serde_json",
@@ -1809,6 +1810,7 @@ dependencies = [
 [[package]]
 name = "xa-skill-sdk"
 version = "0.1.5"
+source = "git+https://github.com/lanx-x/xa-buddy.git?rev=f8804f86674a5c974abc5e8004e978e35cdb0584#f8804f86674a5c974abc5e8004e978e35cdb0584"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1839,6 +1841,7 @@ dependencies = [
 [[package]]
 name = "xa-speaker-types"
 version = "0.1.5"
+source = "git+https://github.com/lanx-x/xa-buddy.git?rev=f8804f86674a5c974abc5e8004e978e35cdb0584#f8804f86674a5c974abc5e8004e978e35cdb0584"
 dependencies = [
  "serde",
 ]

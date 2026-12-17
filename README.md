@@ -4,7 +4,9 @@ Official extension skills monorepo for [xa-buddy](https://github.com/lanx-x/xa-b
 
 ## Rust SDK
 
-Clone the xa-buddy core into `../xa-companion` alongside this repository. Rust skills use its `sdk/rust/xa-skill-sdk` directly. The SDK re-exports the skill HTTP types. Release builds check out the core separately. Publish changes to core before tagging skills that use them.
+Rust skills depend on the shared `xa-skill-sdk` directly from the [`lanx-x/xa-buddy`](https://github.com/lanx-x/xa-buddy) Git repository, pinned by `rev` in the root `Cargo.toml` (and locked in `Cargo.lock`). No sibling `xa-companion` checkout is required. The SDK re-exports the skill HTTP types.
+
+When the SDK changes in `xa-buddy`, push the core change first, then bump the `xa-skill-sdk` `rev` in `Cargo.toml` and refresh `Cargo.lock` with `cargo update -p xa-skill-sdk` before tagging skills that use it.
 
 ## Skills
 

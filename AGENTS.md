@@ -15,14 +15,15 @@ Do **not** duplicate or guess protocol schemas here. Always refer to the live ca
 - **Protocol Spec (`PROTOCOL.md`)**:
   https://raw.githubusercontent.com/lanx-x/xa-buddy/main/docs/PROTOCOL.md
 
+### Shared Rust SDK
+
+Rust skills depend on `xa-skill-sdk` from the [`lanx-x/xa-buddy`](https://github.com/lanx-x/xa-buddy) Git repository. The revision is pinned by `rev` in the root `Cargo.toml` and locked in `Cargo.lock`; no sibling `xa-companion` checkout is required. When updating the SDK, push the core change first, bump the `rev`, and run `cargo update -p xa-skill-sdk` to refresh `Cargo.lock`.
+
 ### Workspace Layout
 
 ```text
 .
-├── Cargo.toml                           # Rust workspace root (shared crates + Rust skills)
-├── crates/
-│   ├── xa-protocol/                     # Synced skill protocol types (from xa-buddy)
-│   └── xa-skill-sdk/                    # Synced Rust skill SDK (from xa-buddy)
+├── Cargo.toml                           # Rust workspace root (Rust skills + shared dependency pins)
 ├── skills/
 │   ├── llm/                             # Rust: OpenAI-compatible LLM multi-turn chat (tag: llm-v*)
 │   ├── music/                           # Rust: Jellyfin / Plex / Subsonic / 飞牛音乐 (tag: music-v*)
@@ -43,7 +44,7 @@ Do **not** duplicate or guess protocol schemas here. Always refer to the live ca
 
 ### Rust Skill
 1. Place crate under `skills/<name>/` and register `"skills/<name>"` in root [Cargo.toml](Cargo.toml).
-2. Implement `xa_skill_sdk::SkillHandler` (`crates/xa-skill-sdk`); use `..Default::default()` on `VoiceInvokeResponse` unless enabling multi-turn (`continue_session: true`).
+2. Implement `xa_skill_sdk::SkillHandler` (from the `xa-skill-sdk` Git dependency); use `..Default::default()` on `VoiceInvokeResponse` unless enabling multi-turn (`continue_session: true`).
 3. Keep dependencies static-musl compatible (`rustls-tls`, no OpenSSL/glibc C deps).
 4. Verify with `cargo test --workspace`.
 
@@ -84,7 +85,7 @@ Each skill has its own workflow `.github/workflows/release-<name>.yml` triggered
 
 ## 4. Invariants & Verification Checklist
 
-- **Sync shared crates**: When `xa-buddy` updates `xa-protocol` or `xa-skill-sdk`, sync `crates/` here before using new fields.
+- **Update shared SDK**: When `xa-buddy` updates the Rust SDK, bump the pinned `xa-skill-sdk` git `rev` in root `Cargo.toml`, run `cargo update -p xa-skill-sdk` to refresh `Cargo.lock`, and re-run `cargo test --workspace`.
 - **POSIX-ERE regex**: Speaker edge hook uses musl POSIX ERE — parenthesize multi-byte UTF-8 chars before `?`/`+`/`*` (`(换)?`, not `换?`).
 - **Privacy & compliance**: Never commit real API keys, tokens, LAN IPs, personal URLs, or pirated/paywall-bypassing sources.
 - **Before finishing**:
