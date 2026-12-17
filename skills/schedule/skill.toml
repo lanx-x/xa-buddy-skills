@@ -1,0 +1,23 @@
+permissions = ["proactive"]
+id = "schedule"
+name = "日程管理"
+version = "0.2.0"
+min_server_version = "0.1.7"
+description = "支持 .ics / Apple 家庭日历订阅、早间汇总播报、提前提醒及语音查询"
+icon = "📅"
+entrypoint = "bin/xa-skill-schedule"
+ui_dir = "ui"
+
+[triggers]
+priority = 80
+keywords = ["今天有什么日程", "今天有什么安排", "明天有什么日程", "明天有什么安排", "今日日程", "明日日程"]
+regex = ["^(今天|明天)(有什么|有哪些)?(日程|日常|安排).*$"]
+events = []
+
+[[crons]]
+id = "refresh_ics"
+expr = "0 */30 * * * *"
+
+[[crons]]
+id = "check_reminders"
+expr = "0,30 * * * * *"

@@ -1,0 +1,113 @@
+name: Release skill
+run-name: Build ${{ inputs.skill || github.ref_name }}
+
+on:
+  push:
+    tags: ["*-v*"]
+  workflow_dispatch:
+    inputs:
+      skill:
+        description: Skill directory name (build only)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      skill: ${{ steps.plan.outputs.skill }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      assets: ${{ steps.plan.outputs.assets }}
+      min_server_version: ${{ steps.plan.outputs.min_server_version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          SKILL: ${{ inputs.skill }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            python3 scripts/release.py plan --tag "$GITHUB_REF_NAME"
+          else
+            python3 scripts/release.py plan --skill "$SKILL"
+          fi
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.platform != 'any'
+        with:
+          targets: ${{ matrix.target }}
+      - uses: goto-bus-stop/setup-zig@v2
+        if: matrix.platform != 'any'
+        with:
+          version: 0.15.2
+      - uses: taiki-e/install-action@v2
+        if: matrix.platform != 'any'
+        with:
+          tool: cargo-zigbuild@0.24.1
+      - name: Prepare macOS SDK on Linux
+        if: startsWith(matrix.platform, 'darwin-')
+        env:
+          SDK_SHA256: c15cf0f3f17d714d1aa5a642da8e118db53d79429eb015771ba816aa7c6c1cbd
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          # https://github.com/joseluisq/macosx-sdks/releases/tag/15.5
+          curl -fLsS --retry 3 -o sdk.tar.xz https://github.com/joseluisq/macosx-sdks/releases/download/15.5/MacOSX15.5.sdk.tar.xz
+          echo "$SDK_SHA256  sdk.tar.xz" | sha256sum -c -
+          mkdir macos-sdk
+          tar -xf sdk.tar.xz -C macos-sdk --strip-components=1
+          test -f macos-sdk/usr/lib/libSystem.tbd
+          echo "SDKROOT=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"
+          echo "MACOSX_DEPLOYMENT_TARGET=13.0" >> "$GITHUB_ENV"
+
+      - name: Build ZIP
+        env:
+          SKILL: ${{ needs.plan.outputs.skill }}
+        run: python3 scripts/release.py build --skill "$SKILL" --platform "${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.skill }}-${{ matrix.platform }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [plan, build]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release.py checksums --tag "$GITHUB_REF_NAME"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip dist/checksums.txt --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.zip dist/checksums.txt --verify-tag --generate-notes
+          fi
+      - name: Submit registry update
+        env:
+          REGISTRY_PR_TOKEN: ${{ secrets.REGISTRY_PR_TOKEN }}
+          SKILL: ${{ needs.plan.outputs.skill }}
+          ASSETS: ${{ needs.plan.outputs.assets }}
+          MIN_VERSION: ${{ needs.plan.outputs.min_server_version }}
+        run: |
+          python3 scripts/open_registry_pr.py --skill-dir "skills/$SKILL" \
+            --tag "$GITHUB_REF_NAME" --min-server-version "$MIN_VERSION" --asset-map "$ASSETS"

@@ -292,10 +292,6 @@
           </select>
         </div>
         <div class="field">
-          <label>服务端局域网/公网基地址（proxy 模式下音箱访问的地址）</label>
-          <input id="cfgPublicBaseUrl" type="url" placeholder="如：http://10.0.0.5:37890" />
-        </div>
-        <div class="field">
           <label>默认播放音箱</label>
           <select id="cfgDefaultDevice"><option value="">自动选择首个在线音箱</option></select>
         </div>
@@ -847,7 +843,6 @@
         if (sRes.ok) {
           const st = await sRes.json();
           document.getElementById('cfgStreamMode').value = st.stream_mode || 'direct';
-          document.getElementById('cfgPublicBaseUrl').value = st.public_base_url || '';
           document.getElementById('cfgDefaultDevice').value = st.default_device_id || '';
         }
       } catch {}
@@ -855,12 +850,11 @@
 
     async function saveMusicSettings() {
       const stream_mode = document.getElementById('cfgStreamMode').value;
-      const public_base_url = document.getElementById('cfgPublicBaseUrl').value.trim();
       const default_device_id = document.getElementById('cfgDefaultDevice').value || null;
       const res = await fetch(`${API}/settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stream_mode, public_base_url, default_device_id }),
+        body: JSON.stringify({ stream_mode, default_device_id }),
       });
       if (res.ok) {
         setToast('settingsToast', '播放设置已保存并生效');

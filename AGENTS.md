@@ -17,14 +17,17 @@ Do **not** duplicate or guess protocol schemas here. Always refer to the live ca
 
 ### Shared Rust SDK
 
-Rust skills depend on `xa-skill-sdk` from the [`lanx-x/xa-buddy`](https://github.com/lanx-x/xa-buddy) Git repository. The revision is pinned by `rev` in the root `Cargo.toml` and locked in `Cargo.lock`; no sibling `xa-companion` checkout is required. When updating the SDK, push the core change first, bump the `rev`, and run `cargo update -p xa-skill-sdk` to refresh `Cargo.lock`.
+The SDK and attribute macro live in sdk/rust. Shared protocol, speaker types and logging come from xa-buddy via Git.
 
 ### Workspace Layout
 
 ```text
 .
 ├── Cargo.toml                           # Rust workspace root (Rust skills + shared dependency pins)
+├── sdk/rust/                            # xa-skill-sdk and xa-skill-macros
 ├── skills/
+│   ├── rules/                           # Rust: local actions and Webhook (tag: rules-v*)
+│   ├── schedule/                        # Rust: calendar (tag: schedule-v*)
 │   ├── llm/                             # Rust: OpenAI-compatible LLM multi-turn chat (tag: llm-v*)
 │   ├── music/                           # Rust: Jellyfin / Plex / Subsonic / 飞牛音乐 (tag: music-v*)
 │   ├── radio/                           # Rust: Internet radio player (tag: radio-v*)
@@ -33,9 +36,8 @@ Rust skills depend on `xa-skill-sdk` from the [`lanx-x/xa-buddy`](https://github
 ├── scripts/
 │   └── open_registry_pr.py              # Opens/updates PR in lanx-x/xa-buddy-registry
 └── .github/workflows/
-    ├── release-rust-skill.yml           # Reusable musl cross-compile + Release + Registry PR
-    ├── release-py-skill.yml             # Reusable cross-platform `any` zip + Release + Registry PR
-    └── release-<skill>.yml              # Per-skill tag trigger (`<skill>-v*`)
+    ├── ci.yml                           # Workspace tests and manifest validation
+    └── release.yml                      # Tag releases and manual test builds
 ```
 
 ---
@@ -44,12 +46,12 @@ Rust skills depend on `xa-skill-sdk` from the [`lanx-x/xa-buddy`](https://github
 
 ### Rust Skill
 1. Place crate under `skills/<name>/` and register `"skills/<name>"` in root [Cargo.toml](Cargo.toml).
-2. Implement `xa_skill_sdk::SkillHandler` (from the `xa-skill-sdk` Git dependency); use `..Default::default()` on `VoiceInvokeResponse` unless enabling multi-turn (`continue_session: true`).
+2. Use #[xa_skill] on an inherent impl in src/main.rs. See skills/wol.
 3. Keep dependencies static-musl compatible (`rustls-tls`, no OpenSSL/glibc C deps).
 4. Verify with `cargo test --workspace`.
 
 ### Python Skill (`python3` + `uv`)
-The `xa-buddy` runtime image is `ghcr.io/astral-sh/uv:python3.12-alpine` (`python3` + `uv`, `UV_CACHE_DIR=/app/data/.cache/uv`). Reference implementation: [skills/gua](skills/gua).
+Set `XA_RT=py` to use the `xa-buddy-py` image, based on `ghcr.io/astral-sh/uv:python3.12-alpine` (`python3` + `uv`, `UV_CACHE_DIR=/app/data/.cache/uv`). Reference implementation: [skills/gua](skills/gua).
 1. Standard-library only: use `#!/usr/bin/env python3` in `bin/<name>` (`chmod +x`), no `setup` needed.
 2. With third-party packages: commit `pyproject.toml` + `uv.lock` (`uv lock`), set `setup = "uv sync --frozen"` and `entrypoint = "bin/start.sh"` (`exec .venv/bin/python main.py`, `chmod +x`).
 3. Prefer pure-Python or musl-compatible wheels so `uv sync --frozen` succeeds on Alpine without a C compiler.
@@ -69,7 +71,7 @@ The `xa-buddy` runtime image is `ghcr.io/astral-sh/uv:python3.12-alpine` (`pytho
 
 ## 3. Independent Release & Registry Auto-Merge
 
-Each skill has its own workflow `.github/workflows/release-<name>.yml` triggered by `<name>-v*` (calling `release-rust-skill.yml` or `release-py-skill.yml`). When adding a new skill, add its `release-<name>.yml` and list it in `README.md`.
+All skills share .github/workflows/release.yml and scripts/release.py. Declare min_server_version and version in skill.toml. Add runtime for Python skills. Validate with python3 scripts/release.py check. No new workflow is needed.
 
 ### Release Steps
 1. Bump `version` in `skills/<name>/skill.toml` (and `Cargo.toml` / `pyproject.toml`) and commit to `main`.
@@ -85,7 +87,7 @@ Each skill has its own workflow `.github/workflows/release-<name>.yml` triggered
 
 ## 4. Invariants & Verification Checklist
 
-- **Update shared SDK**: When `xa-buddy` updates the Rust SDK, bump the pinned `xa-skill-sdk` git `rev` in root `Cargo.toml`, run `cargo update -p xa-skill-sdk` to refresh `Cargo.lock`, and re-run `cargo test --workspace`.
+- **Update shared libraries**: After the core change reaches main, run `cargo update -p xa-skill-protocol` and check that all three core dependencies use the same Git revision.
 - **POSIX-ERE regex**: Speaker edge hook uses musl POSIX ERE — parenthesize multi-byte UTF-8 chars before `?`/`+`/`*` (`(换)?`, not `换?`).
 - **Privacy & compliance**: Never commit real API keys, tokens, LAN IPs, personal URLs, or pirated/paywall-bypassing sources.
 - **Before finishing**:

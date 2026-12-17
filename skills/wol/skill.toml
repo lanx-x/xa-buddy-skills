@@ -1,6 +1,8 @@
+permissions = ["proactive", "send_udp"]
 id = "wol"
 name = "局域网唤醒 (WoL)"
-version = "0.1.0"
+version = "0.2.0"
+min_server_version = "0.1.7"
 description = "语音或接口触发 Wake-on-LAN 魔术包唤醒局域网主机，支持服务端直发与音箱代发"
 icon = "⚡"
 entrypoint = "bin/xa-skill-wol"

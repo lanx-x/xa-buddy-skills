@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>语音规则 - xa-buddy</title>
+  <script>
+    // Resolve the theme before any panel content can paint.
+    (() => {
+      let theme;
+      try { theme = window.parent.document.documentElement.dataset.theme; } catch {}
+      if (theme !== 'light' && theme !== 'dark') {
+        try { theme = localStorage.getItem('xa-theme'); } catch {}
+      }
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
+    })();
+  </script>
+  <style>
+    :root { --bg: #f5f6f7; --card: #ffffff; --border: #dce0e5; --text: #414b55; --muted: #657381; --accent: #057feb; --ok: #10b981; --danger: #f43f5e; --amber: #f59e0b; }
+    html { background: var(--bg); }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px clamp(8px, 3%, 20px);
+      font-family: Verdana, Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+      font-size: 13px; line-height: 1.5;
+      background: var(--bg); color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; color: var(--text); }
+    h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: #252f39; }
+    .panel { display: flex; flex-direction: column; gap: 16px; }
+    .panel-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .panel-header > * { min-width: 0; max-width: 100%; }
+    .panel-header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 18px; }
+    .panel > .toast:empty { display: none; }
+    .card {
+      background: var(--card); border: 1px solid rgba(226, 232, 240, 0.9);
+      border-radius: 5px; padding: 16px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      transition: box-shadow 0.2s ease;
+    }
+    .card:hover { box-shadow: none; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .rule-fields, .request-fields { display: grid; gap: 12px; }
+    .request-details, .fields { display: flex; flex-wrap: wrap; gap: 12px; }
+    .request-details > label { flex: 1 1 260px; }
+    .request-details textarea { min-height: 96px; }
+    #fRegex, #actions textarea { min-height: var(--control-h); padding-block: 6px; field-sizing: content; }
+    label.field { display: flex; flex-direction: column; gap: 6px; }
+    textarea { resize: vertical; min-height: 64px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    input { min-width: 0; }
+    .list { display: flex; flex-direction: column; gap: 10px; }
+    .item { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 14px; background: #f5f6f7; border-radius: 3px; border: 1px solid #dce0e5; flex-wrap: wrap; }
+    .meta { font-size: 12px; color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .badge { display: inline-flex; align-items: center; font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+    .badge.ok { background: #d1fae5; color: #047857; }
+    .badge.kw { background: #eff8f8; color: #245c5b; }
+    .badge.re { background: #fef3c7; color: #b45309; }
+    .badge.off { background: #f0f3f5; color: #657381; }
+    .badge.get { background: #dbeafe; color: #1d4ed8; }
+    .badge.post { background: #dcfce7; color: #15803d; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .toast { font-size: 12px; color: var(--ok); min-height: 16px; font-weight: 500; }
+    .toast.err { color: var(--danger); }
+    pre.result {
+      margin: 10px 0 0; padding: 12px; border-radius: 3px;
+      background: #18212b; color: #a7f3d0; font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+    }
+    details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); user-select: none; }
+
+    /* Dark theme */
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #111519; --card: #1b2127; --border: #2b343d; --text: #f0f3f5; --muted: #94a3b8; --accent: #8dbfff; --ok: #34d399; --danger: #fb7185; --amber: #fbbf24;
+    }
+    html[data-theme="dark"] h3 { color: #f0f3f5; }
+    html[data-theme="dark"] .card { border-color: #2b343d; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+    html[data-theme="dark"] .card:hover { box-shadow: none; }
+    html[data-theme="dark"] label.field { color: #cbd5e1; }
+    html[data-theme="dark"] .item { background: #20272e; border-color: #303942; }
+    html[data-theme="dark"] .badge.ok { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    html[data-theme="dark"] .badge.kw { background: rgba(5, 114, 206, 0.22); color: #b8d7ff; }
+    html[data-theme="dark"] .badge.re { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    html[data-theme="dark"] .badge.off { background: #252f39; color: #94a3b8; }
+    html[data-theme="dark"] .badge.get { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+    html[data-theme="dark"] .badge.post { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    html[data-theme="dark"] pre.result { background: #020617; border: 1px solid #2b343d; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+    .card { border-radius: 4px; padding: 16px; box-shadow: none; border-color: var(--border); }
+    .field { gap: 6px; }
+    [hidden] {display:none!important}
+    .panel > *, label.field, .item > *, .row > * {min-width:0;max-width:100%;overflow-wrap:anywhere}
+    .block {margin-top:14px}
+    #actions .item { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+    #actions .fields { grid-column: 1 / -1; align-items: end; }
+    #actions .fields:empty { display: none; }
+    .fields > label { flex: 1 1 150px; }
+    .fields > .wide { flex: 2 1 280px; }
+    .fields > label:has([name=title]) { flex-basis: 110px; }
+    .fields > .check { flex: 0 0 104px; flex-direction: row; align-items: center; min-height: var(--control-h); }
+    #actions .row { grid-row: 1; grid-column: -2; justify-self: end; }
+    @media (min-width: 641px) {
+      .rule-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .request-fields { grid-template-columns: 132px minmax(0, 1fr) 132px; }
+      #actions .item { grid-template-columns: 160px minmax(0, 1fr) auto; }
+      #actions .fields { grid-column: 2; grid-row: 1; }
+      #actions .item:has(.fields:not(:empty)) > :is(select, .row) { margin-top: 24px; }
+    }
+    @media (min-width: 960px) {
+      .rule-fields { grid-template-columns: 1fr 1fr 1.4fr 1.6fr; }
+    }
+    @media (max-width: 379px) {
+      #actions .item { grid-template-columns: minmax(0, 1fr); }
+      #actions .row { grid-row: 2; }
+    }
+    .item .row {gap:6px}
+    .item button {padding-inline:9px}
+    .item input:not([type=checkbox]), .item textarea {width:100%}
+    .mode {display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+    .mode label {display:flex;gap:5px;align-items:center}
+    .meta {line-height:1.7}
+    .hint {color:var(--accent);cursor:pointer;text-decoration:underline}
+    .list:empty {display:none}
+    .card, .panel {min-width:0}
+  </style>
+  <link rel="stylesheet" href="/controls.css" />
+  <script src="/panel-dialog.js"></script>
+</head>
+<body>
+  <div class="panel">
+    <header class="panel-header">
+      <div>
+        <h2>语音规则</h2>
+        <p>从上到下匹配已启用的规则，只执行第一条命中的规则。</p>
+      </div>
+    </header>
+    <div id="toast" class="toast"></div>
+
+    <!-- 1. 规则列表 -->
+    <div class="card">
+      <h3>已配置规则</h3>
+      <div id="ruleList" class="list">
+        <div class="meta">正在加载规则...</div>
+      </div>
+    </div>
+
+    <!-- 2. 添加 / 编辑规则 -->
+    <div class="card">
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+        <h3 id="formTitle" style="margin: 0;">添加规则</h3>
+      </div>
+      <div class="rule-fields">
+        <label class="field">
+          规则名称
+          <input id="fName" placeholder="如：早安问候" />
+        </label>
+        <label class="field">
+          规则 ID（唯一标识）
+          <input id="fId" placeholder="留空自动生成" />
+        </label>
+        <label class="field">
+          触发关键词（逗号分隔）
+          <input id="fKeywords" placeholder="如：早安，早上好" />
+        </label>
+        <label class="field">
+          正则表达式（可选，每行一条）
+          <textarea id="fRegex" rows="1" placeholder="如：^查一下(.+)天气$"></textarea>
+        </label>
+      </div>
+      <div class="mode block">
+        <label><input type="checkbox" id="enabled" checked> 启用规则</label>
+        <label><input type="radio" name="mode" id="local" checked onchange="modeChanged()"> 本地响应</label>
+        <label><input type="radio" name="mode" id="remote" onchange="modeChanged()"> 远端响应</label>
+      </div>
+      <div id="localFields" class="block">
+        <p class="meta">按顺序执行动作后结束对话。需要连续对话？<a href="#" class="hint" onclick="byId('remote').click();return false">切换到远端响应</a></p>
+        <div id="actions" class="list"></div>
+        <button class="secondary block" onclick="addAction()">＋ 添加动作</button>
+      </div>
+      <div id="remoteFields" class="block" hidden>
+        <p class="meta">将语音内容发送给指定服务，由它决定如何回复、是否等待下一句。仅保存当前方式的配置。</p>
+        <div class="request-fields">
+          <label class="field">
+            HTTP 请求方法
+            <select id="fMethod" onchange="updateMethodState()">
+              <option value="POST">POST</option>
+              <option value="GET">GET</option>
+              <option value="PUT">PUT</option>
+              <option value="PATCH">PATCH</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+          </label>
+          <label class="field">
+            目标 URL（自动编码变量）
+            <input id="fUrl" class="mono" placeholder="https://example.local/tts?q={{match.1}}" />
+          </label>
+          <label class="field">
+            超时时间（毫秒）
+            <input id="fTimeout" type="number" min="500" max="60000" value="10000" />
+          </label>
+        </div>
+        <div class="request-details block">
+          <label id="bodyFieldWrap" class="field">
+            请求体（留空发送默认 JSON）
+            <textarea class="code" id="fBody" placeholder='例如：{"city": "{{match.1}}", "device": "{{device_id}}"}'></textarea>
+          </label>
+          <label class="field">
+            请求头（每行 Key: Value）
+            <textarea class="code" id="fHeaders" placeholder="Authorization: Bearer your-token"></textarea>
+          </label>
+        </div>
+        <p class="meta">目标 URL 额外支持 {{rule_id}}，请求体额外支持 {{dialog_id}}。</p>
+        <label class="field">
+          兜底回复（204、空响应或「仅触发」模式时播报，留空则静默）
+          <input id="fFallback" placeholder="如：已执行" />
+        </label>
+        <label class="row" style="margin-top: 10px; cursor: pointer; font-size: 13px; font-weight: 600;">
+          <input id="fIgnoreResp" type="checkbox" />
+          仅触发（忽略响应体，适合第三方接口；HTTP 2xx 即视为成功）
+        </label>
+        <label class="row" style="margin-top: 10px; cursor: pointer; font-size: 13px; font-weight: 600;">
+          <input id="fAllowUdp" type="checkbox" />
+          允许远端服务发送 UDP 数据包（仅对可信服务开启，可访问本机和局域网）
+        </label>
+      </div>
+      <p class="meta">文字和地址支持 {{text}}（语音原文）、{{device_id}}（音箱 ID）与 {{match.1}}（第一个捕获组）。</p>
+      <div class="xa-actions" style="margin-top: 12px;">
+        <button id="cancelEditBtn" class="secondary" onclick="resetForm()">清空表单</button>
+        <button id="saveBtn" onclick="saveRule()">保存规则</button>
+      </div>
+    </div>
+
+    <!-- 3. 在线测试 -->
+    <div class="card">
+      <h3>规则测试</h3>
+      <p class="meta">输入模拟语音，预览第一条命中的已保存规则。测试不会操作音箱，也不会自动发送远端请求。</p>
+      <form class="row" id="testForm">
+        <input id="testText" style="flex: 1; min-width: 0;" aria-label="模拟语音" placeholder="如：查一下北京天气" required />
+        <button id="testBtn" type="submit">测试</button>
+      </form>
+      <div aria-live="polite">
+        <div id="testStatus" class="block" style="overflow-wrap: anywhere" hidden></div>
+        <pre id="testOutput" class="result" hidden></pre>
+      </div>
+      <div id="sendPanel" class="row block" hidden>
+        <span class="meta">发送后，远端服务可能执行实际操作。</span>
+        <button id="sendBtn" class="secondary">发送请求</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = '/skills/rules/api';
+    let config = { rules: [] };
+    let editingId = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function showToast(msg, isErr = false) {
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: 'xa:toast', level: isErr ? 'error' : 'success', message: msg }, '*');
+        return;
+      }
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = isErr ? 'toast err' : 'toast';
+    }
+
+    function splitCsv(raw) {
+      return String(raw || '').split(/[,，\n]/).map(s => s.trim()).filter(Boolean);
+    }
+
+    function parseHeaders(raw) {
+      const out = {};
+      for (const line of String(raw || '').split('\n')) {
+        const idx = line.indexOf(':');
+        if (idx > 0) {
+          const k = line.slice(0, idx).trim();
+          const v = line.slice(idx + 1).trim();
+          if (k) out[k] = v;
+        }
+      }
+      return out;
+    }
+
+    function formatHeaders(obj) {
+      return Object.entries(obj || {}).map(([k, v]) => `${k}: ${v}`).join('\n');
+    }
+
+    function updateMethodState() {
+      const m = document.getElementById('fMethod').value;
+      document.getElementById('bodyFieldWrap').style.display = (m === 'GET' || m === 'DELETE') ? 'none' : 'flex';
+    }
+
+    async function loadConfig() {
+      try {
+        const res = await fetch(`${API}/config`);
+        config = await res.json();
+        config.rules = config.rules || [];
+        renderRules();
+      } catch (err) {
+        showToast('加载配置失败：' + err.message, true);
+      }
+    }
+
+    const byId = id => document.getElementById(id);
+    const labels = {speak:'播报文字',play_audio:'播放短音频',play_media:'播放媒体',set_volume:'设置音量',pause:'暂停',resume:'继续播放',stop:'停止播放',send_udp:'发送 UDP 数据包'};
+    function modeChanged(){
+      byId('localFields').hidden = byId('remote').checked;
+      byId('remoteFields').hidden = byId('local').checked;
+    }
+    function renderRules(){
+      byId('ruleList').innerHTML = config.rules.map((r,i) => `
+        <div class="item">
+          <div>
+            <strong>${esc(r.name || r.id)}</strong>
+            <span class="badge ${r.enabled?'ok':'off'}">${r.enabled?'已启用':'已停用'}</span>
+            <div class="meta">${r.response.mode==='local'?'本地 · '+r.response.actions.map(a=>labels[a.type]).join(' → '):'远端 · '+esc(r.response.method)}</div>
+            <div class="chips">${[...(r.keywords||[]),...(r.regex||[])].map(k=>'<span class="badge kw">'+esc(k)+'</span>').join('')}</div>
+          </div>
+          <div class="row">
+            <button class="secondary" aria-label="上移规则" onclick="moveRule(${i},-1)" ${i?'':'disabled'}>↑</button>
+            <button class="secondary" aria-label="下移规则" onclick="moveRule(${i},1)" ${i+1===config.rules.length?'disabled':''}>↓</button>
+            <button class="secondary" onclick="editRule(${i})">编辑</button>
+            <button class="danger" onclick="deleteRule(config.rules[${i}].id)">删除</button>
+          </div>
+        </div>`).join('') || '<div class="meta">还没有规则，在下方添加第一条。</div>';
+    }
+    function moveRule(i,step){
+      const rules = [...config.rules];
+      [rules[i],rules[i+step]] = [rules[i+step],rules[i]];
+      return persistConfig({rules},'规则顺序已更新');
+    }
+    function addAction(a={type:'speak'}){
+      if (byId('actions').children.length>=16) return showToast('最多可添加 16 个动作',true);
+      const row=document.createElement('div');
+      row.className='item';
+      row.innerHTML=`
+        <select aria-label="动作类型">${Object.entries(labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select>
+        <div class="fields"></div>
+        <div class="row"><button class="secondary" aria-label="上移动作">↑</button><button class="secondary" aria-label="下移动作">↓</button>
+        <button class="secondary">移除</button></div>`;
+      const type=row.querySelector('select');
+      const [up,down,remove]=row.querySelectorAll('button');
+      up.onclick=()=>row.previousElementSibling?.before(row);
+      down.onclick=()=>row.nextElementSibling?.after(row);
+      remove.onclick=()=>row.remove();
+      type.value=a.type;
+      function fields(data){
+        const box=row.querySelector('.fields');
+        box.replaceChildren();
+        const input=(key,name,value,kind='text')=>{
+          const label=document.createElement('label');
+          label.className='field';
+          if (['url','payload','via'].includes(key)) label.classList.add('wide');
+          if (kind==='checkbox') label.classList.add('check');
+          label.textContent=name;
+          const control=document.createElement(kind==='textarea'?'textarea':'input');
+          if(kind==='textarea') control.rows=1;
+          else control.type=kind;
+          control.name=key;
+          control.value=value??'';
+          label.append(control);
+          box.append(label);
+        };
+        if(type.value==='speak')input('text','播报内容',data.text,'textarea');
+        if(type.value==='set_volume')input('value','音量（0–100）',data.value??30,'number');
+        if(['play_audio','play_media'].includes(type.value))input('url','音频地址（HTTP 或 HTTPS）',data.source?.url);
+        if(type.value==='play_media'){
+          input('title','标题（可选）',data.title);
+          input('duration_sec','时长（秒，可选）',data.duration_sec,'number');
+          input('seek_ms','起始位置（毫秒，可选）',data.seek_ms,'number');
+          input('resumable','允许恢复播放',null,'checkbox');
+          box.querySelector('[name=resumable]').checked=data.resumable!==false;
+        }
+        if(type.value==='send_udp'){
+          input('address','目标 IPv4 地址',data.packet?.address);
+          input('port','端口',data.packet?.port,'number');
+          input('payload','数据（十进制字节，逗号分隔）',data.packet?.payload?.join(','));
+          input('via','发送方（server 或音箱 ID，留空使用当前音箱）',data.via);
+        }
+      }
+      type.onchange=()=>fields({});
+      fields(a);
+      byId('actions').append(row);
+    }
+    function readAction(row){
+      const type=row.querySelector('select').value;
+      const a={type};
+      const value=k=>row.querySelector('[name='+k+']').value.trim();
+      if(type==='speak')a.text=value('text');
+      if(type==='set_volume'){
+        if(!value('value')) throw Error('请填写音量');
+        a.value=Number(value('value'));
+      }
+      if(['play_audio','play_media'].includes(type))a.source={type:'url',url:value('url')};
+      if(type==='play_media'){
+        a.title=value('title');
+        for(const k of ['duration_sec','seek_ms'])if(value(k))a[k]=Number(value(k));
+        a.resumable=row.querySelector('[name=resumable]').checked;
+      }
+      if(type==='send_udp'){
+        a.packet={address:value('address'),port:Number(value('port')),payload:splitCsv(value('payload')).map(Number)};
+        if(value('via'))a.via=value('via');
+      }
+      return a;
+    }
+    function setForm(r){
+      editingId=r?.id??null;
+      const x=r?.response||{};
+      byId('formTitle').textContent=r?'编辑规则':'添加规则';
+      byId('fId').disabled=!!r;
+      byId('enabled').checked=r?.enabled!==false;
+      byId(x.mode||'local').checked=true;
+      const fields={Name:r?.name,Id:r?.id,Keywords:r?.keywords?.join(', '),Regex:r?.regex?.join('\n'),Method:x.method||'POST',
+        Timeout:x.timeout_ms||10000,Url:x.url,Body:x.body_template,Headers:formatHeaders(x.headers),Fallback:x.fallback_reply};
+      for(const [k,v] of Object.entries(fields))byId('f'+k).value=v??'';
+      byId('fIgnoreResp').checked=!!x.ignore_response;
+      byId('fAllowUdp').checked=!!x.allow_udp;
+      byId('actions').replaceChildren();
+      (x.actions||[{type:'speak'}]).forEach(addAction);
+      modeChanged();
+      updateMethodState();
+    }
+    function editRule(i){
+      setForm(config.rules[i]);
+      byId('formTitle').scrollIntoView({block:'start'});
+    }
+    function resetForm(){setForm(null)}
+
+    async function persistConfig(nextCfg, msg) {
+      try {
+        const res = await fetch(`${API}/config`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextCfg),
+        });
+        const raw=await res.text();
+        let data;
+        try {data=JSON.parse(raw)} catch {throw Error(raw || '保存失败')}
+        if(!res.ok)throw Error(data.error||raw);
+        config = data;
+        clearTest();
+        renderRules();
+        showToast(msg);
+        return true;
+      } catch (err) {
+        showToast('保存失败：' + err.message, true);
+        return false;
+      }
+    }
+
+    async function saveRule() {
+      const url = document.getElementById('fUrl').value.trim();
+      const keywords = splitCsv(document.getElementById('fKeywords').value);
+      const regex = byId('fRegex').value.split(/\n/).map(s=>s.trim()).filter(Boolean);
+      const local=byId('local').checked;
+      if(!local && !url)return showToast('请填写目标 URL',true);
+      if (!keywords.length && !regex.length) return showToast('请至少填写一个触发关键词或正则表达式', true);
+
+      const id = editingId || document.getElementById('fId').value.trim() || ('rule-' + Math.random().toString(36).slice(2, 8));
+      if (!editingId && config.rules.some(r=>r.id===id))return showToast('规则 ID 已存在',true);
+      let actions;
+      if(local){
+        try {actions=Array.from(byId('actions').children,readAction)} catch(err){return showToast(err.message,true)}
+        if(!actions.length)return showToast('请至少添加一个动作',true);
+      }
+      const rule = {
+        id,
+        name: document.getElementById('fName').value.trim() || id,
+        keywords,
+        regex,
+        enabled:byId('enabled').checked,
+        response:local?{mode:'local',actions}:{
+        mode:'remote',
+        method: document.getElementById('fMethod').value,
+        url,
+        body_template: document.getElementById('fBody').value,
+        headers: parseHeaders(document.getElementById('fHeaders').value),
+        timeout_ms: Number(document.getElementById('fTimeout').value) || 10000,
+        fallback_reply: document.getElementById('fFallback').value.trim(),
+        ignore_response: document.getElementById('fIgnoreResp').checked,
+        allow_udp: document.getElementById('fAllowUdp').checked,
+        }
+      };
+
+      const nextRules = config.rules.map(r=>r.id===id?rule:r);
+      if(!editingId)nextRules.push(rule);
+      const saved = await persistConfig({ ...config, rules: nextRules }, `规则「${rule.name}」已保存并同步触发词`);
+      if (saved) resetForm();
+    }
+
+    async function deleteRule(id) {
+      if (!await confirmRemoval('规则', id)) return;
+      const nextRules = config.rules.filter(r => r.id !== id);
+      const saved = await persistConfig({ ...config, rules: nextRules }, `规则 ${id} 已删除`);
+      if (saved && editingId === id) resetForm();
+    }
+
+    let testVersion = 0;
+    const testText = byId('testText');
+    const testStatus = byId('testStatus');
+    const testOutput = byId('testOutput');
+    const sendPanel = byId('sendPanel');
+    const testBtn = byId('testBtn');
+
+    function clearTest() {
+      testVersion++;
+      testBtn.disabled = false;
+      testStatus.hidden = testOutput.hidden = sendPanel.hidden = true;
+      testStatus.textContent = testOutput.textContent = '';
+      byId('sendBtn').onclick = null;
+    }
+
+    testText.oninput = clearTest;
+    byId('testForm').onsubmit = event => {
+      event.preventDefault();
+      const text = testText.value.trim();
+      if (!text) return showToast('请输入测试语音文本', true);
+      runTest(text);
+    };
+
+    async function runTest(text, expectedRule) {
+      clearTest();
+      const version = testVersion;
+      testBtn.disabled = true;
+      testStatus.hidden = false;
+      testStatus.textContent = expectedRule ? '正在发送请求…' : '正在匹配规则…';
+      try {
+        const res = await fetch(`${API}/test`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, dry_run: !expectedRule, expected_rule: expectedRule }),
+        });
+        const data = await res.json();
+        if (version !== testVersion) return;
+        if (!res.ok) throw Error(data.error || `HTTP ${res.status}`);
+        if (!data.matched) {
+          testStatus.textContent = '未匹配到已启用的规则';
+          return;
+        }
+
+        const { rule, request, actions, captures, matched, ...response } = data;
+        const name = rule.name || rule.id;
+        let details;
+        if (expectedRule) {
+          const status = response.status ? `（HTTP ${response.status}）` : '';
+          testStatus.textContent = `「${name}」请求${response.ok ? '成功' : '失败'}${status}`;
+          details = { ...response, actions };
+        } else if (rule.response.mode === 'local') {
+          testStatus.textContent = `命中「${name}」· 本地响应 · 预期动作`;
+          details = actions;
+        } else {
+          testStatus.textContent = `命中「${name}」· 远端响应 · 请求预览`;
+          details = request;
+          sendPanel.hidden = false;
+          byId('sendBtn').onclick = async () => {
+            const confirmed = await panelDialog({
+              title: '发送请求',
+              message: `确定发送「${name}」的请求吗？远端服务可能执行实际操作。`,
+              action: '发送请求',
+            });
+            if (confirmed !== null && version === testVersion) runTest(text, rule);
+          };
+        }
+        testOutput.textContent = JSON.stringify(details, null, 2);
+        testOutput.hidden = false;
+      } catch (err) {
+        if (version === testVersion) testStatus.textContent = '测试失败：' + err.message;
+      } finally {
+        if (version === testVersion) testBtn.disabled = false;
+      }
+    }
+
+    function applyTheme(t) {
+      const mode = t === 'light' || t === 'dark' || t === 'system' ? t : 'system';
+      const resolved = mode === 'system'
+        ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : mode;
+      document.documentElement.dataset.theme = resolved;
+      document.documentElement.style.colorScheme = resolved;
+    }
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'xa:context' && e.data?.theme) {
+        applyTheme(e.data.theme);
+      }
+    });
+    try {
+      applyTheme(localStorage.getItem('xa-theme') || 'system');
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        const saved = localStorage.getItem('xa-theme') || 'system';
+        if (saved === 'system') applyTheme('system');
+      });
+    } catch {}
+
+    resetForm();
+    loadConfig();
+  </script>
+</body>
+</html>

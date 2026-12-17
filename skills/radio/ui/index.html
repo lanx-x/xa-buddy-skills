@@ -223,10 +223,6 @@
             <input id="cfgProxyStream" type="checkbox" />
             启用 AAC 连续流代理模式（如个别音箱无法直接播放 .m3u8 时开启，无需 FFmpeg）
           </label>
-          <div class="field">
-            <label>代理流基地址（仅开启代理模式且 Docker/跨网段时需要，如 http://10.0.0.5:37890；留空自动探测）</label>
-            <input id="cfgPublicBase" type="url" placeholder="http://10.0.0.5:37890" />
-          </div>
           <div class="xa-actions">
             <button onclick="saveSettings()">保存播放设置</button>
           </div>
@@ -269,7 +265,7 @@
 
   <script>
     const API = '/skills/radio/api';
-    let config = { stations: [], default_station_id: null, default_device_id: null, proxy_stream: false, public_base_url: null };
+    let config = { stations: [], default_station_id: null, default_device_id: null, proxy_stream: false };
     let devices = [];
     let provinces = [];
     let categories = [];
@@ -347,7 +343,6 @@
 
     function renderSettings() {
       document.getElementById('cfgProxyStream').checked = !!config.proxy_stream;
-      document.getElementById('cfgPublicBase').value = config.public_base_url || '';
     }
 
     function renderFilters() {
@@ -540,7 +535,6 @@
       const next = structuredClone(config);
       next.default_device_id = selectedDeviceId() || null;
       next.proxy_stream = document.getElementById('cfgProxyStream').checked;
-      next.public_base_url = document.getElementById('cfgPublicBase').value.trim() || null;
       persistConfig(next, '播放设置已保存');
     }
 

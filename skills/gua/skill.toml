@@ -1,8 +1,10 @@
 id = "gua-skill"
 name = "华强买瓜"
-version = "0.1.1"
-description = "“这瓜保熟吗”开启华强视角，接一句“我问你这瓜保熟吗”推进情节"
+version = "0.2.0"
+min_server_version = "0.1.7"
+description = "说「这瓜保熟吗」播放第一段，播完后 10 秒内接「我问你这瓜保熟吗」播放第二段。小米云端模式需要再次唤醒音箱。"
 icon = "🍉"
+runtime = "python-uv"
 setup = "uv sync --frozen"
 entrypoint = "bin/start.sh"
 

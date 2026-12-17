@@ -175,8 +175,8 @@
           </label>
         </div>
         <div class="field">
-          <label>多轮会话超时时间（秒，默认 60）</label>
-          <input id="gSessionTimeout" type="number" min="5" max="300" value="60" />
+          <label>多轮会话超时时间（秒，默认 10）</label>
+          <input id="gSessionTimeout" type="number" min="5" max="300" value="10" />
         </div>
         <div class="xa-actions">
           <button onclick="saveGlobalSettings()">保存对话设置</button>
@@ -219,7 +219,7 @@
       document.getElementById('gSysPrompt').value = data.system_prompt ?? '';
       document.getElementById('gMaxTurns').value = data.max_history_turns ?? 6;
       document.getElementById('gMultiTurn').checked = data.multi_turn_enabled ?? true;
-      document.getElementById('gSessionTimeout').value = data.session_timeout_secs ?? 60;
+      document.getElementById('gSessionTimeout').value = data.session_timeout_secs ?? 10;
 
       const sel = document.getElementById('providerSelect');
       if (!list.length) {
@@ -378,7 +378,7 @@
       const system_prompt = document.getElementById('gSysPrompt').value.trim();
       const max_history_turns = Math.max(0, Math.min(50, parseInt(document.getElementById('gMaxTurns').value, 10) || 0));
       const multi_turn_enabled = document.getElementById('gMultiTurn').checked;
-      const session_timeout_secs = Math.max(5, Math.min(300, parseInt(document.getElementById('gSessionTimeout').value, 10) || 60));
+      const session_timeout_secs = Math.max(5, Math.min(300, parseInt(document.getElementById('gSessionTimeout').value, 10) || 10));
       const res = await fetch(`${API}/settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

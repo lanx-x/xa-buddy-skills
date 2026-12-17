@@ -1,6 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
+    "sdk/rust/xa-skill-sdk",
+    "sdk/rust/xa-skill-macros",
+    "skills/schedule",
+    "skills/rules",
     "skills/llm",
     "skills/music",
     "skills/radio",
@@ -14,8 +18,11 @@ license = "MIT"
 authors = ["xa-buddy contributors"]
 
 [workspace.dependencies]
-# Shared Rust SDK from the xa-buddy core repository; bump this rev when updating the SDK.
-xa-skill-sdk = { git = "https://github.com/lanx-x/xa-buddy.git", rev = "f8804f86674a5c974abc5e8004e978e35cdb0584" }
+xa-log = { git = "https://github.com/lanx-x/xa-buddy.git", branch = "main" }
+xa-skill-protocol = { git = "https://github.com/lanx-x/xa-buddy.git", branch = "main" }
+xa-speaker-types = { git = "https://github.com/lanx-x/xa-buddy.git", branch = "main" }
+chrono = { version = "0.4", features = ["serde"] }
+xa-skill-sdk = { path = "sdk/rust/xa-skill-sdk" }
 
 anyhow = "1.0"
 async-trait = "0.1"

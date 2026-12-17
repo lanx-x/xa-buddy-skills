@@ -61,6 +61,9 @@ def main() -> None:
         },
     }
 
+    if "runtime" in manifest:
+        entry["runtime"] = manifest["runtime"]
+
     branch = f"xa-buddy-skills/{skill_id}-{version}"
     tmp_dir = Path(tempfile.mkdtemp(prefix="xa-reg-pr-"))
     try:

@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日程管理 - xa-buddy</title>
+  <script>
+    // Resolve the theme before any panel content can paint.
+    (() => {
+      let theme;
+      try { theme = window.parent.document.documentElement.dataset.theme; } catch {}
+      if (theme !== 'light' && theme !== 'dark') {
+        try { theme = localStorage.getItem('xa-theme'); } catch {}
+      }
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
+    })();
+  </script>
+  <style>
+    :root { --bg: #f5f6f7; --card: #ffffff; --border: #dce0e5; --text: #414b55; --muted: #657381; --accent: #057feb; --ok: #10b981; --danger: #f43f5e; }
+    html { background: var(--bg); }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px clamp(8px, 3%, 20px);
+      font-family: Verdana, Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+      font-size: 13px; line-height: 1.5;
+      background: var(--bg); color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    .panel { display: flex; flex-direction: column; gap: 16px; }
+    .panel-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .panel-header > * { min-width: 0; max-width: 100%; }
+    .panel-header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 18px; }
+    .panel > .toast:empty { display: none; }
+    h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; color: var(--text); }
+    h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: #252f39; }
+    .card {
+      background: var(--card); border: 1px solid rgba(226, 232, 240, 0.9);
+      border-radius: 5px; padding: 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      overflow: hidden;
+    }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .field-stack { display: flex; flex-direction: column; gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    input[type="text"], input[type="url"], input[type="time"], input[type="number"] { width: 100%; }
+    .list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .item {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 11px 14px; background: #f5f6f7; border-radius: 3px; border: 1px solid #dce0e5;
+      min-width: 0;
+    }
+    .item-main { min-width: 0; flex: 1; overflow: hidden; }
+    .meta { font-size: 12px; color: var(--muted); }
+    .url-text {
+      font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; max-width: 100%;
+    }
+    .toast { font-size: 12px; color: var(--ok); min-height: 16px; font-weight: 500; }
+    .day-schedule-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+    .day-schedule-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 10px; border-radius: 4px; background: var(--surface); border: 1px solid var(--border);
+    }
+    .day-schedule-row label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 13px; color: var(--text); }
+    .day-schedule-row input[type="time"] { width: 112px; flex: none; }
+    .day-schedule-row.off { opacity: 0.58; }
+    /* Dark theme */
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #111519; --card: #1b2127; --border: #2b343d; --text: #f0f3f5; --muted: #94a3b8; --accent: #8dbfff; --ok: #34d399; --danger: #fb7185;
+    }
+    html[data-theme="dark"] h3 { color: #f0f3f5; }
+    html[data-theme="dark"] .card { border-color: #2b343d; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+    html[data-theme="dark"] .field label { color: #cbd5e1; }
+    html[data-theme="dark"] .item { background: #20272e; border-color: #303942; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+    .card { border-radius: 4px; padding: 16px; box-shadow: none; border-color: var(--border); }
+    .field { gap: 6px; }
+  </style>
+  <link rel="stylesheet" href="/controls.css" />
+  <script src="/panel-dialog.js"></script>
+</head>
+<body>
+  <div class="panel">
+    <header class="panel-header">
+      <div>
+        <h2>日程管理</h2>
+        <p>查看今明两天的日程，管理日历订阅、早间播报和提醒。</p>
+      </div>
+      <div class="row">
+        <button class="secondary" onclick="refreshIcs()">刷新 .ics 订阅</button>
+        <button onclick="testSummary()">立即播报今日汇总</button>
+      </div>
+    </header>
+    <div id="globalToast" class="toast"></div>
+
+    <!-- 1. 今日日程 -->
+    <div class="card">
+      <h3 id="todayTitle">今日日程</h3>
+      <div id="todayList" class="list"></div>
+    </div>
+
+    <!-- 2. 明日日程 -->
+    <div class="card">
+      <h3 id="tomorrowTitle">明日日程</h3>
+      <div id="tomorrowList" class="list"></div>
+    </div>
+
+    <!-- 3. ICS 订阅管理（一行一控件 + 长 URL 省略保护） -->
+    <div class="card">
+      <h3>.ics / Apple 家庭日历订阅</h3>
+      <div class="field-stack">
+        <div class="field">
+          <label>日历名称</label>
+          <input id="icsName" type="text" placeholder="如：家庭日历" />
+        </div>
+        <div class="field">
+          <label>订阅链接（支持 https:// 或 Apple webcal://）</label>
+          <input id="icsUrl" type="url" placeholder="webcal://pXX-caldav.icloud.com/published/2/..." />
+        </div>
+        <div class="xa-actions">
+          <button onclick="addIcs()">添加日历订阅</button>
+        </div>
+      </div>
+      <div id="icsList" class="list"></div>
+    </div>
+
+    <!-- 4. 早间汇总播报设置 -->
+    <div class="card">
+      <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
+        <h3 style="margin: 0;">早间汇总播报</h3>
+        <label class="row" style="cursor:pointer; font-size:13px; font-weight:600;">
+          <input id="cfgSummaryEnabled" type="checkbox" onchange="renderDaySchedule()" />
+          开启早间汇总播报
+        </label>
+      </div>
+      <div class="field-stack">
+        <div class="row" style="justify-content: space-between;">
+          <span class="meta">可为周一至周日分别开启/关闭并设置不同播报时间</span>
+          <div class="row" style="gap: 6px;">
+            <input id="batchSummaryTime" type="time" value="07:30" style="width: 112px;" />
+            <button type="button" class="secondary" onclick="applyBatchTime([1,2,3,4,5])">套用工作日</button>
+            <button type="button" class="secondary" onclick="applyBatchTime([6,7])">套用周末</button>
+            <button type="button" class="secondary" onclick="applyBatchTime([1,2,3,4,5,6,7])">套用全部</button>
+          </div>
+        </div>
+        <div id="dayScheduleGrid" class="day-schedule-grid"></div>
+        <div class="field">
+          <label>默认播报音箱（早间播报与提前提醒共用）</label>
+          <select id="cfgDefaultDevice"><option value="">自动选择首个在线音箱</option></select>
+        </div>
+        <div class="xa-actions">
+          <button onclick="saveScheduleSettings('早间播报设置已保存')">保存早间播报设置</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. 临近日程提前提醒设置 -->
+    <div class="card">
+      <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
+        <h3 style="margin: 0;">临近日程提前提醒</h3>
+        <label class="row" style="cursor:pointer; font-size:13px; font-weight:600;">
+          <input id="cfgRemindEnabled" type="checkbox" onchange="updateRemindDisabled()" />
+          开启临近日程提前提醒
+        </label>
+      </div>
+      <div class="field-stack">
+        <div class="field">
+          <label>提前提醒分钟数（每项非全天日程开始前多少分钟播报提醒）</label>
+          <input id="cfgRemindMins" type="number" min="1" max="240" value="30" />
+        </div>
+        <div class="xa-actions">
+          <button onclick="saveScheduleSettings('提前提醒设置已保存')">保存提前提醒设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = '/skills/schedule/api';
+    let cfg = null;
+
+    const WEEKDAYS = [
+      { id: 1, label: '周一' },
+      { id: 2, label: '周二' },
+      { id: 3, label: '周三' },
+      { id: 4, label: '周四' },
+      { id: 5, label: '周五' },
+      { id: 6, label: '周六' },
+      { id: 7, label: '周日' },
+    ];
+    let daySchedule = {};
+
+    function initDayScheduleFromConfig(c) {
+      const fallback = c.daily_summary_time || '07:30';
+      const src = c.daily_summary_schedule || {};
+      const next = {};
+      for (const d of WEEKDAYS) {
+        const slot = src[String(d.id)] || src[d.id];
+        next[d.id] = {
+          enabled: slot ? slot.enabled !== false : true,
+          time: (slot && slot.time) || fallback,
+        };
+      }
+      daySchedule = next;
+    }
+
+    function renderDaySchedule() {
+      const masterOn = document.getElementById('cfgSummaryEnabled').checked;
+      const grid = document.getElementById('dayScheduleGrid');
+      grid.innerHTML = WEEKDAYS.map(d => {
+        const slot = daySchedule[d.id] || { enabled: true, time: '07:30' };
+        const active = masterOn && slot.enabled;
+        return `
+          <div class="day-schedule-row ${active ? '' : 'off'}">
+            <label>
+              <input type="checkbox" ${slot.enabled ? 'checked' : ''} ${masterOn ? '' : 'disabled'} onchange="toggleDayEnabled(${d.id}, this.checked)" />
+              ${d.label}
+            </label>
+            <input type="time" value="${esc(slot.time)}" ${active ? '' : 'disabled'} onchange="setDayTime(${d.id}, this.value)" />
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleDayEnabled(dayId, enabled) {
+      if (!daySchedule[dayId]) daySchedule[dayId] = { enabled, time: '07:30' };
+      daySchedule[dayId].enabled = enabled;
+      renderDaySchedule();
+    }
+
+    function setDayTime(dayId, val) {
+      if (!daySchedule[dayId]) daySchedule[dayId] = { enabled: true, time: '07:30' };
+      daySchedule[dayId].time = val || '07:30';
+    }
+
+    function applyBatchTime(days) {
+      const t = document.getElementById('batchSummaryTime').value || '07:30';
+      for (const d of days) {
+        if (!daySchedule[d]) daySchedule[d] = { enabled: true, time: t };
+        daySchedule[d].time = t;
+      }
+      renderDaySchedule();
+    }
+
+    function updateRemindDisabled() {
+      const on = document.getElementById('cfgRemindEnabled').checked;
+      document.getElementById('cfgRemindMins').disabled = !on;
+    }
+
+    async function loadAll() {
+      const [cRes, tRes, dRes] = await Promise.all([
+        fetch(`${API}/config`),
+        fetch(`${API}/today`),
+        fetch('/api/v1/devices'),
+      ]);
+      cfg = await cRes.json();
+      const today = await tRes.json();
+      if (dRes.ok) {
+        const devs = await dRes.json();
+        const sel = document.getElementById('cfgDefaultDevice');
+        sel.innerHTML = '<option value="">自动选择首个在线音箱</option>' +
+          devs.filter(d => !d.hidden).map(d => `<option value="${esc(d.device_id)}">${esc(d.name || d.device_id)} (${esc(d.device_id)})</option>`).join('');
+      }
+      document.getElementById('cfgSummaryEnabled').checked = cfg.daily_summary_enabled !== false;
+      initDayScheduleFromConfig(cfg);
+      renderDaySchedule();
+      document.getElementById('cfgRemindEnabled').checked = cfg.remind_enabled !== false;
+      document.getElementById('cfgRemindMins').value = cfg.remind_before_minutes ?? 30;
+      updateRemindDisabled();
+      document.getElementById('cfgDefaultDevice').value = cfg.default_device_id || '';
+      document.getElementById('todayTitle').textContent = `今日日程 (${today.today || ''})`;
+      document.getElementById('tomorrowTitle').textContent = `明日日程 (${today.tomorrow || ''})`;
+      renderEvents('todayList', today.today_events || [], '今天暂无日程安排');
+      renderEvents('tomorrowList', today.tomorrow_events || [], '明天暂无日程安排');
+      renderIcs();
+    }
+
+    function saveScheduleSettings(msg = '设置已保存') {
+      if (!cfg) return;
+      cfg.daily_summary_enabled = document.getElementById('cfgSummaryEnabled').checked;
+      cfg.daily_summary_schedule = {};
+      for (const d of WEEKDAYS) {
+        const slot = daySchedule[d.id] || { enabled: true, time: '07:30' };
+        cfg.daily_summary_schedule[String(d.id)] = {
+          enabled: !!slot.enabled,
+          time: slot.time || '07:30',
+        };
+      }
+      cfg.daily_summary_time = cfg.daily_summary_schedule['1']?.time || '07:30';
+      cfg.remind_enabled = document.getElementById('cfgRemindEnabled').checked;
+      cfg.remind_before_minutes = Math.max(1, parseInt(document.getElementById('cfgRemindMins').value, 10) || 30);
+      cfg.default_device_id = document.getElementById('cfgDefaultDevice').value || null;
+      persist(msg);
+    }
+
+    function renderEvents(elId, items, emptyText) {
+      const el = document.getElementById(elId);
+      if (!items.length) { el.innerHTML = `<div class="meta">${emptyText}</div>`; return; }
+      el.innerHTML = items.map(it => `
+        <div class="item">
+          <div class="item-main">
+            <div><strong>${esc(it.all_day ? '全天' : it.start_time)} · ${esc(it.title)}</strong></div>
+            <div class="meta">${esc(it.source)}${it.location ? ' · ' + esc(it.location) : ''}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderIcs() {
+      const el = document.getElementById('icsList');
+      const list = cfg.ics_subscriptions || [];
+      if (!list.length) { el.innerHTML = '<div class="meta">暂无日历订阅，请在上方添加 .ics 或 Apple 家庭日历链接</div>'; return; }
+      el.innerHTML = list.map((s, i) => `
+        <div class="item">
+          <div class="item-main">
+            <div><strong>${esc(s.name)}</strong></div>
+            <span class="url-text" title="${esc(s.url)}">${esc(s.url)}</span>
+          </div>
+          <button class="danger" onclick="delIcs(${i})">删除</button>
+        </div>
+      `).join('');
+    }
+
+    async function persist(msg, next = cfg) {
+      const res = await fetch(`${API}/config`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(next)
+      }).catch(() => null);
+      if (res?.ok) {
+        cfg = next;
+        report(msg || '日历订阅已保存并正在同步');
+        loadAll();
+        return true;
+      }
+      report('日程设置保存失败', true);
+      return false;
+    }
+
+    function report(message, error = false) {
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: 'xa:toast', level: error ? 'error' : 'success', message }, '*');
+        return;
+      }
+      const toast = document.getElementById('globalToast');
+      toast.style.color = error ? 'var(--danger)' : 'var(--ok)';
+      toast.textContent = message;
+    }
+
+    async function addIcs() {
+      const name = document.getElementById('icsName').value.trim();
+      const url = document.getElementById('icsUrl').value.trim();
+      if (!name || !url) return report('请填写日历名称和订阅链接', true);
+      const next = [...(cfg.ics_subscriptions || []), { id: 'ics-' + Date.now(), name, url, enabled: true }];
+      if (!await persist('', { ...cfg, ics_subscriptions: next })) return;
+      document.getElementById('icsName').value = '';
+      document.getElementById('icsUrl').value = '';
+    }
+
+    async function delIcs(i) {
+      const subscription = cfg.ics_subscriptions[i];
+      if (!await confirmRemoval('日历订阅', subscription.name)) return;
+      const next = cfg.ics_subscriptions.filter((_, index) => index !== i);
+      await persist('已删除日历订阅', { ...cfg, ics_subscriptions: next });
+    }
+
+    async function refreshIcs() {
+      const res = await fetch(`${API}/ics/refresh`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) return report(data.error || '刷新订阅失败', true);
+      report(`已刷新订阅，共解析 ${data.events ?? 0} 条日程`);
+      loadAll();
+    }
+
+    async function testSummary() {
+      const res = await fetch(`${API}/test-summary`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json();
+      if (!res.ok) return report(data.error || '播报失败', true);
+      report(data.accepted
+        ? '已触发播报: ' + data.text
+        : '播报被静音时段跳过 (' + (data.skipped_reason || data.error) + ')');
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function applyTheme(t) {
+      const mode = t === 'light' || t === 'dark' || t === 'system' ? t : 'system';
+      const resolved = mode === 'system'
+        ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : mode;
+      document.documentElement.dataset.theme = resolved;
+      document.documentElement.style.colorScheme = resolved;
+    }
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'xa:context' && e.data?.theme) {
+        applyTheme(e.data.theme);
+      }
+    });
+    try {
+      applyTheme(localStorage.getItem('xa-theme') || 'system');
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        const saved = localStorage.getItem('xa-theme') || 'system';
+        if (saved === 'system') applyTheme('system');
+      });
+    } catch {}
+
+    loadAll();
+  </script>
+</body>
+</html>
