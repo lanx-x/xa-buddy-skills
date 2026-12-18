@@ -293,7 +293,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -870,7 +870,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1867,8 +1867,8 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xa-log"
-version = "0.1.7"
-source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#4341a843664c0170e3e09c2ace8c4668723e7d94"
+version = "0.1.10"
+source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#3fb492828bb5dd0cdb3f6d80975ce21a6fb372b9"
 dependencies = [
  "serde",
  "serde_json",
@@ -1886,7 +1886,7 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-llm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1929,8 +1929,8 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-protocol"
-version = "0.1.7"
-source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#4341a843664c0170e3e09c2ace8c4668723e7d94"
+version = "0.1.10"
+source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#3fb492828bb5dd0cdb3f6d80975ce21a6fb372b9"
 dependencies = [
  "serde",
  "serde_json",
@@ -2019,8 +2019,8 @@ dependencies = [
 
 [[package]]
 name = "xa-speaker-types"
-version = "0.1.7"
-source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#4341a843664c0170e3e09c2ace8c4668723e7d94"
+version = "0.1.10"
+source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#3fb492828bb5dd0cdb3f6d80975ce21a6fb372b9"
 dependencies = [
  "serde",
 ]
