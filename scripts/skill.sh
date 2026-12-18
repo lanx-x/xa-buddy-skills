@@ -398,6 +398,10 @@ PY
       echo "[DRY_RUN] Update ${skill_dir}/skill.toml version ${version} -> ${next_version}"
       [ ! -f "${skill_dir}/Cargo.toml" ] || echo "[DRY_RUN] Update ${skill_dir}/Cargo.toml version ${version} -> ${next_version}"
       [ ! -f "${skill_dir}/pyproject.toml" ] || echo "[DRY_RUN] Update ${skill_dir}/pyproject.toml version ${version} -> ${next_version}"
+      if [ "$kind" = "rust" ]; then
+        echo "[DRY_RUN] (cd ${ROOT_DIR} && cargo update --workspace --offline)"
+        echo "[DRY_RUN] git add Cargo.lock"
+      fi
       echo "[DRY_RUN] git add skills/${name}/skill.toml [package manifest]"
       echo "[DRY_RUN] git commit -m 'chore(${name}): bump version to ${next_version}'"
     else
@@ -419,6 +423,11 @@ for filename in ("skill.toml", "Cargo.toml", "pyproject.toml"):
     elif filename == "skill.toml":
         raise SystemExit(f"ERROR: Could not update {path} version {old}")
 PY
+    if [ "$kind" = "rust" ]; then
+      echo "==> Updating Cargo.lock workspace package versions without changing locked dependencies"
+      (cd "$ROOT_DIR" && cargo update --workspace --offline)
+      git -C "$ROOT_DIR" add Cargo.lock
+    fi
     git -C "$ROOT_DIR" add "skills/${name}/skill.toml"
     [ ! -f "${skill_dir}/Cargo.toml" ] || git -C "$ROOT_DIR" add "skills/${name}/Cargo.toml"
     [ ! -f "${skill_dir}/pyproject.toml" ] || git -C "$ROOT_DIR" add "skills/${name}/pyproject.toml"
