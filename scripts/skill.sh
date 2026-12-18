@@ -36,7 +36,7 @@ Commands:
   package [skill|all]      Build and package skill(s) into dist/*.zip
   deploy <skill|all>       Package and deploy to local DEPLOY_DIR or remote SSH_HOST
   test [skill|all]         Run tests (cargo test / python syntax + lock check)
-  release <skill>          Create & push git tag <skill>-v<version> to trigger CI release
+  release <skill>          Bump patch version if needed, commit and push release tag
   clean                    Remove dist/ and stage/ directories
 
 Environment variables:
@@ -379,17 +379,62 @@ cmd_release() {
   local tag="${name}-v${version}"
 
   if [ -n "$(git -C "$ROOT_DIR" status --porcelain)" ]; then
-    die "Working tree is not clean. Commit your changes before tagging ${tag}."
+    die "Working tree is not clean. Commit your changes before releasing ${name}."
   fi
+
   if git -C "$ROOT_DIR" rev-parse "$tag" >/dev/null 2>&1; then
-    die "Git tag '${tag}' already exists. Bump version in skills/${name}/skill.toml first."
+    local next_version
+    next_version="$(python3 - "$version" <<'PY'
+import re, sys
+match = re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", sys.argv[1])
+if not match:
+    raise SystemExit(f"ERROR: Cannot auto-increment non-semver version: {sys.argv[1]}")
+major, minor, patch = map(int, match.groups())
+print(f"{major}.{minor}.{patch + 1}")
+PY
+    )"
+    echo "==> Tag ${tag} already exists; upgrading ${name} from ${version} to ${next_version} before release"
+    if [ "${DRY_RUN:-0}" = "1" ]; then
+      echo "[DRY_RUN] Update ${skill_dir}/skill.toml version ${version} -> ${next_version}"
+      [ ! -f "${skill_dir}/Cargo.toml" ] || echo "[DRY_RUN] Update ${skill_dir}/Cargo.toml version ${version} -> ${next_version}"
+      [ ! -f "${skill_dir}/pyproject.toml" ] || echo "[DRY_RUN] Update ${skill_dir}/pyproject.toml version ${version} -> ${next_version}"
+      echo "[DRY_RUN] git add skills/${name}/skill.toml [package manifest]"
+      echo "[DRY_RUN] git commit -m 'chore(${name}): bump version to ${next_version}'"
+    else
+    python3 - "$skill_dir" "$version" "$next_version" <<'PY'
+import pathlib, re, sys
+
+skill_dir = pathlib.Path(sys.argv[1])
+old, new = sys.argv[2:]
+for filename in ("skill.toml", "Cargo.toml", "pyproject.toml"):
+    path = skill_dir / filename
+    if not path.is_file():
+        continue
+    text = path.read_text()
+    # Only update the package's top-level version declaration, never dependency versions.
+    pattern = r'(?m)^(version\s*=\s*["\'])[^"\']+(["\'])\s*$'
+    updated, count = re.subn(pattern, lambda m: m.group(1) + new + m.group(2), text, count=1)
+    if count:
+        path.write_text(updated)
+    elif filename == "skill.toml":
+        raise SystemExit(f"ERROR: Could not update {path} version {old}")
+PY
+    git -C "$ROOT_DIR" add "skills/${name}/skill.toml"
+    [ ! -f "${skill_dir}/Cargo.toml" ] || git -C "$ROOT_DIR" add "skills/${name}/Cargo.toml"
+    [ ! -f "${skill_dir}/pyproject.toml" ] || git -C "$ROOT_DIR" add "skills/${name}/pyproject.toml"
+    git -C "$ROOT_DIR" commit -m "chore(${name}): bump version to ${next_version}"
+    fi
+    version="$next_version"
+    tag="${name}-v${version}"
   fi
 
   echo "==> Releasing ${name} (${skill_id}) as tag ${tag}"
   if [ "${DRY_RUN:-0}" = "1" ]; then
     echo "[DRY_RUN] git tag ${tag}"
+    echo "[DRY_RUN] git push origin HEAD"
     echo "[DRY_RUN] git push origin ${tag}"
   else
+    git -C "$ROOT_DIR" push origin HEAD
     git -C "$ROOT_DIR" tag "$tag"
     git -C "$ROOT_DIR" push origin "$tag"
   fi
