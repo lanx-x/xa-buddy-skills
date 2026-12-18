@@ -6,7 +6,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-SKILL_ID = os.environ.get("XA_SKILL_ID", "gua-skill")
+SKILL_ID = os.environ.get("XA_SKILL_ID", "gua-python")
 LISTEN_ADDR = os.environ["XA_SKILL_LISTEN_ADDR"]
 AUTH_HEADER = f"Bearer {os.environ['XA_SKILL_SECRET']}"
 

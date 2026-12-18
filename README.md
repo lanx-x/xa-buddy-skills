@@ -6,7 +6,7 @@ Official extension skills monorepo for [xa-buddy](https://github.com/lanx-x/xa-b
 
 The [Rust SDK](sdk/rust/xa-skill-sdk) and its attribute macro live here. See the [SDK guide](docs/SKILL_SDK_PLAN.md) and [example](sdk/rust/xa-skill-sdk/examples/greeting.rs). No sibling checkout is needed for builds.
 
-The workspace uses `xa-log`, `xa-skill-protocol` and `xa-speaker-types` from the same [xa-buddy](https://github.com/lanx-x/xa-buddy) Git source. Commit `Cargo.lock` with shared dependency updates so each build uses the same core revision.
+The workspace uses `xa-log` and `xa-skill-protocol` from the same [xa-buddy](https://github.com/lanx-x/xa-buddy) Git source. Commit `Cargo.lock` with shared dependency updates so each build uses the same core revision.
 
 To update the shared dependencies after core changes reach `main`, run the following commands.
 
@@ -48,7 +48,8 @@ For the same flow, post `{"text":"早上好","dry_run":true}` to `/skills/rules/
 | 音乐库 | `music` | Rust (musl) | `music-v*` |
 | 网络电台 | `radio` | Rust (musl) | `radio-v*` |
 | 局域网唤醒 (WoL) | `wol` | Rust (musl) | `wol-v*` |
-| 这瓜保熟吗 | `gua-skill` | Python 3 | `gua-v*` |
+| 华强买瓜 - Python版 | `gua-python` | Python 3 | `gua-python-v*` |
+| 华强买瓜 - Rust版 | `gua-rust` | Rust (musl) | `gua-rust-v*` |
 
 ## Independent Release
 
@@ -63,11 +64,12 @@ Use **Release skill → Run workflow** with a directory name such as `rules` for
 ```bash
 python3 scripts/release.py check
 python3 scripts/release.py plan --tag music-v0.2.0
-python3 scripts/release.py build --skill gua
+python3 scripts/release.py build --skill gua-python
+python3 scripts/release.py build --skill gua-rust
 python3 scripts/release.py build --skill music --platform linux-aarch64-musl
 ```
 
-Each skill is released independently by pushing its own tag (e.g. `llm-v0.2.0`, `gua-v0.2.0`):
+Each skill is released independently by pushing its own tag (e.g. `llm-v0.2.0`, `gua-python-v0.2.3`, `gua-rust-v0.1.0`):
 
 ```bash
 git tag llm-v0.2.0

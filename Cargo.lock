@@ -1878,6 +1878,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "xa-skill-gua-rust"
+version = "0.1.0"
+dependencies = [
+ "xa-skill-sdk",
+]
+
+[[package]]
 name = "xa-skill-llm"
 version = "0.2.0"
 dependencies = [

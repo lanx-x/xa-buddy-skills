@@ -9,6 +9,7 @@ members = [
     "skills/music",
     "skills/radio",
     "skills/wol",
+    "skills/gua-rust",
 ]
 
 [workspace.package]
@@ -20,7 +21,6 @@ authors = ["xa-buddy contributors"]
 [workspace.dependencies]
 xa-log = { git = "https://github.com/lanx-x/xa-buddy.git", branch = "main" }
 xa-skill-protocol = { git = "https://github.com/lanx-x/xa-buddy.git", branch = "main" }
-xa-speaker-types = { git = "https://github.com/lanx-x/xa-buddy.git", branch = "main" }
 chrono = { version = "0.4", features = ["serde"] }
 xa-skill-sdk = { path = "sdk/rust/xa-skill-sdk" }
 

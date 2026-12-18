@@ -1,5 +1,5 @@
 [project]
-name = "gua-skill"
+name = "gua-python"
 version = "0.2.0"
 description = "Python demo skill for xa-buddy"
 requires-python = ">=3.11"
