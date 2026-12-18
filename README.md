@@ -26,7 +26,7 @@ For custom installations, grant only the permissions needed by installed skills 
 XA_SKILL_GRANTS='{"schedule":["proactive"],"rules":["media_control","set_volume","play_media","send_udp"],"music":["proactive","media_control","play_media"],"radio":["proactive","media_control","play_media"],"llm":["proactive"],"wol":["proactive","send_udp"]}'
 ```
 
-The example lists every supported grant. Use only the ones you need. Voice replies need no `proactive` grant. Panel playback, panel speech and manual wake requests use `Executor` and require `proactive` plus the permission for the requested action. Gua requires the `XA_RT=py` image.
+The example lists every supported grant. Use only the ones you need. Voice replies need no `proactive` grant. Panel playback, panel speech and manual wake requests use `Executor` and require `proactive` plus the permission for the requested action. Set `XA_RUNTIME=python` for Gua.
 
 ## Voice rules
 
@@ -52,7 +52,7 @@ For the same flow, post `{"text":"早上好","dry_run":true}` to `/skills/rules/
 
 ## 华强买瓜
 
-安装 `gua-skill` 需要 Python（`XA_RT=py`）。说「这瓜保熟吗」播放 `seg1.mp3`。第一段的 `play_audio` 动作带有 `expect_reply: {}`，服务端在播放结束后等待 10 秒。小米云端模式需要再次唤醒音箱。
+安装 `gua-skill` 需要 Python（`XA_RUNTIME=python`）。说「这瓜保熟吗」播放 `seg1.mp3`。第一段的 `play_audio` 动作带有 `expect_reply: {}`，服务端在播放结束后等待 10 秒。小米云端模式需要再次唤醒音箱。
 
 只有服务端标记为 `in_session: true` 的「我问你这瓜保熟吗」才会播放 `seg2.mp3`，第二段不请求追问。直接说第二句、回答不符或超时都不会播放第二段。
 
