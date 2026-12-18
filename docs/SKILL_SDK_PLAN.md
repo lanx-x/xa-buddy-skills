@@ -1,4 +1,4 @@
-# Rust 技能 SDK 设计与迁移
+# Rust 技能 SDK 设计
 
 本仓库的六个 Rust 技能均使用 `#[xa_skill]`。独立示例见 [greeting.rs](../sdk/rust/xa-skill-sdk/examples/greeting.rs)。跨语言请求与响应以[技能协议](https://github.com/lanx-x/xa-buddy/blob/main/docs/PROTOCOL.md)为准。
 
@@ -52,11 +52,11 @@ Rust 技能统一在 `src/main.rs` 的固有 `impl` 上使用 `#[xa_skill]`。SD
 
 - 语音返回 `None` 表示未接管，`Some(vec![])` 表示静默处理，`Some(vec![...])` 表示按顺序执行。SDK 负责生成 `handled` 和 `actions`。语音、事件和定时回调可接收 `MediaSession` 获取服务端预留的媒体编号。
 - `.expect_reply()` 和 `.expect_reply_for(duration)` 仅适用于语音的最后一个 `speak` 或 `play_audio`。省略时结束会话，默认等待 10 秒。SDK 校验回复，server 管理播报、开麦和超时。
-- `Executor` 用于自定义 API 和后台任务。一次 `execute(device_id, Vec<Action>)` 对应一次 `POST /actions`。整组先校验，执行遇错停止，已执行的动作不回滚。需要 `proactive` 和各动作权限，遵守勿扰。旧面板权限不会自动转换。
+- `Executor` 用于自定义 API 和后台任务。一次 `execute(device_id, Vec<Action>)` 对应一次 `POST /actions`。整组先校验，执行遇错停止，已执行的动作不回滚。需要 `proactive` 和各动作权限，遵守勿扰。
 - `Config<T>` 是读取时的配置快照。业务在 `#[on_config_change]` 中校验、构造新状态，全部成功再替换。配置读写用 `ConfigStore`，写入由 SDK 串行化并原子替换。动态触发词用 `Triggers::update`，设备列表用 `Devices::list`。外部 HTTP 请求可使用 `HttpClient`，它不携带内部凭据。
 - `Audio::file`、`Audio::url` 和 `Audio::stream(id)` 对应协议来源。需要 SDK 临时托管时注入 `AudioStore`，使用 `bytes`、`stream` 或 `upstream` 取得私有来源。托管 ID 以 `sdk_` 开头，310 秒后回收，最多 256 项、缓存字节合计 128 MiB。一次性流的 HEAD 不消耗正文。长媒体需要持续支持重读时使用自己的私有流路由。
 
-## 验证和迁移
+## 验证与技能示例
 
 [内存 HTTP 测试](../sdk/rust/xa-skill-sdk/tests/handlers.rs)使用 `SkillTest::new::<SkillType>(dir)`，覆盖初始化、鉴权、重载、回调分发和协议校验。它不监听端口或启动后台任务。[进程集成测试](https://github.com/lanx-x/xa-buddy/blob/main/tests/integration/skill_sdk.py)运行真实 SDK 二进制与模拟音箱。
 
@@ -69,4 +69,4 @@ Rust 技能统一在 `src/main.rs` 的固有 `impl` 上使用 `#[xa_skill]`。SD
 | [局域网唤醒](../skills/wol/src/main.rs) | 技能生成魔术包，语音返回 UDP 和播报动作，手动唤醒使用 `Executor`。 |
 | [日程](../skills/schedule/src/main.rs) | 服务端按清单派发定时回调，面板试播使用 `Executor`。 |
 
-语音规则使用新的 `rules` ID 和配置。停用旧的 Echo 和 Webhook 后，按[开发指南](https://github.com/lanx-x/xa-buddy/blob/main/docs/SKILL_DEV_GUIDE.md#使用语音规则)重新设置规则，并按需更新授权。执行 `cargo test --workspace --locked` 测试全部 Rust 技能。
+按[开发指南](https://github.com/lanx-x/xa-buddy/blob/main/docs/SKILL_DEV_GUIDE.md#使用语音规则)配置语音规则，并按需更新授权。执行 `cargo test --workspace --locked` 测试全部 Rust 技能。

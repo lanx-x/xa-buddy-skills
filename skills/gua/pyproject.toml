@@ -1,7 +1,7 @@
 [project]
 name = "gua-skill"
 version = "0.2.0"
-description = "Python + uv demo skill for xa-buddy"
+description = "Python demo skill for xa-buddy"
 requires-python = ">=3.11"
 dependencies = [
     "starlette>=0.46.0",

@@ -32,7 +32,7 @@ The SDK and attribute macro live in sdk/rust. Shared protocol, speaker types and
 │   ├── music/                           # Rust: Jellyfin / Plex / Subsonic / 飞牛音乐 (tag: music-v*)
 │   ├── radio/                           # Rust: Internet radio player (tag: radio-v*)
 │   ├── wol/                             # Rust: Wake-on-LAN (tag: wol-v*)
-│   └── gua/                             # Python 3 + uv: reference script skill (tag: gua-v*)
+│   └── gua/                             # Python 3: reference script skill (tag: gua-v*)
 ├── scripts/
 │   └── open_registry_pr.py              # Opens/updates PR in lanx-x/xa-buddy-registry
 └── .github/workflows/
@@ -50,8 +50,8 @@ The SDK and attribute macro live in sdk/rust. Shared protocol, speaker types and
 3. Keep dependencies static-musl compatible (`rustls-tls`, no OpenSSL/glibc C deps).
 4. Verify with `cargo test --workspace`.
 
-### Python Skill (`python3` + `uv`)
-Set `XA_RT=py` to use the `xa-buddy-py` image, based on `ghcr.io/astral-sh/uv:python3.12-alpine` (`python3` + `uv`, `UV_CACHE_DIR=/app/data/.cache/uv`). Reference implementation: [skills/gua](skills/gua).
+### Python Skill
+Declare `runtime = "python"` in skill.toml. Set `XA_RT=py` to use the `xa-buddy-py` image, based on `ghcr.io/astral-sh/uv:python3.12-alpine` (`python3` + `uv`, `UV_CACHE_DIR=/app/data/.cache/uv`). Reference implementation: [skills/gua](skills/gua).
 1. Standard-library only: use `#!/usr/bin/env python3` in `bin/<name>` (`chmod +x`), no `setup` needed.
 2. With third-party packages: commit `pyproject.toml` + `uv.lock` (`uv lock`), set `setup = "uv sync --frozen"` and `entrypoint = "bin/start.sh"` (`exec .venv/bin/python main.py`, `chmod +x`).
 3. Prefer pure-Python or musl-compatible wheels so `uv sync --frozen` succeeds on Alpine without a C compiler.

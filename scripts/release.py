@@ -36,7 +36,7 @@ def plan(name: str, tag: str | None = None) -> dict:
     if ui and not (directory / ui / "index.html").is_file():
         raise ValueError(f"Missing {ui}/index.html")
     runtime = manifest.get("runtime")
-    if runtime in ("python", "python-uv"):
+    if runtime == "python":
         if not (directory / entry).is_file():
             raise ValueError(f"Missing {entry}")
         prefix = manifest["id"]
