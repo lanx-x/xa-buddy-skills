@@ -1900,14 +1900,14 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-gua-rust"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "xa-skill-sdk",
 ]
 
 [[package]]
 name = "xa-skill-llm"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "axum",
@@ -1933,7 +1933,7 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-music"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1960,7 +1960,7 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-radio"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1976,7 +1976,7 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-rules"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-schedule"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2028,7 +2028,7 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-wol"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2040,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-xiaozhi"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "axum",

@@ -1,6 +1,6 @@
 id = "gua-python"
 name = "华强买瓜 - Python版"
-version = "0.2.3"
+version = "0.2.4"
 min_server_version = "0.1.7"
 description = "「这瓜保熟吗」开启华强视角，接着以「我问你这瓜保熟吗」推进剧情。小米云端模式需要再次唤醒音箱。"
 icon = "icon.svg"

@@ -1,7 +1,7 @@
 permissions = ["proactive", "play_media", "media_control"]
 id = "radio"
 name = "网络电台"
-version = "0.2.0"
+version = "0.2.1"
 min_server_version = "0.1.7"
 description = "支持收听中国广播网（radio.cn / 云听）指定电台频道、语音点播、切台与实时直播节目展示"
 icon = "icon.svg"

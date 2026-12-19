@@ -1,7 +1,7 @@
 permissions = ["proactive", "play_media", "media_control"]
 id = "music"
 name = "音乐库"
-version = "0.2.0"
+version = "0.2.1"
 min_server_version = "0.1.7"
 description = "通用多源音乐库（支持 Jellyfin / 飞牛音乐 / Plex / Subsonic-Navidrome），支持语音点歌、切歌、循环连播与播放列表管理"
 icon = "icon.svg"
