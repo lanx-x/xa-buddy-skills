@@ -1,6 +1,6 @@
 id = "gua-rust"
 name = "华强买瓜 - Rust版"
-version = "0.1.0"
+version = "0.1.1"
 min_server_version = "0.1.7"
 description = "「这瓜保熟吗」开启华强视角，接着以「我问你这瓜保熟吗」推进剧情。"
 icon = "🍉"
