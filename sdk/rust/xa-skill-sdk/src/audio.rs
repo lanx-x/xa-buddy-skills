@@ -102,32 +102,62 @@ impl AudioStore {
         content_type: impl Into<String>,
         bytes: impl Into<Bytes>,
     ) -> Result<AudioSource> {
-        self.register_stream(StreamEntry::Buffered {
+        let token = self.insert_stream(StreamEntry::Buffered {
             content_type: content_type.into(),
             bytes: bytes.into(),
             expires_at: Instant::now() + SOURCE_TTL,
-        })
+        })?;
+        Ok(AudioSource::stream(token))
     }
 
     /// GET consumes the stream exactly once. HEAD only returns metadata.
     pub fn stream(&self, content_type: impl Into<String>, body: Body) -> Result<AudioSource> {
-        self.register_stream(StreamEntry::LivePipe {
+        let token = self.insert_stream(StreamEntry::LivePipe {
             content_type: content_type.into(),
             response: Arc::new(Mutex::new(Some(body))),
             expires_at: Instant::now() + SOURCE_TTL,
-        })
+        })?;
+        Ok(AudioSource::stream(token))
+    }
+
+    /// Raw PCM exposed on this skill's private HTTP listener and labeled with
+    /// playback parameters for the server's real-time speaker stream.
+    ///
+    /// The server fetches the bytes with the skill's internal Bearer secret and
+    /// forwards them to the speaker without a media container or file wrapper.
+    pub fn stream_pcm(
+        &self,
+        sample_rate: u32,
+        channels: u8,
+        format: impl Into<String>,
+        body: Body,
+    ) -> Result<AudioSource> {
+        let format = format.into();
+        anyhow::ensure!(
+            matches!(sample_rate, 8_000 | 12_000 | 16_000 | 24_000 | 48_000),
+            "unsupported PCM sample rate {sample_rate}"
+        );
+        anyhow::ensure!(matches!(channels, 1 | 2), "unsupported PCM channel count {channels}");
+        anyhow::ensure!(format == "S16_LE", "unsupported PCM format {format}");
+        let token = self.insert_stream(StreamEntry::LivePipe {
+            content_type: "application/octet-stream".to_string(),
+            response: Arc::new(Mutex::new(Some(body))),
+            expires_at: Instant::now() + SOURCE_TTL,
+        })?;
+        Ok(AudioSource::pcm_stream(token, sample_rate, channels, format))
     }
 
     /// Keep upstream credentials inside the skill process.
     pub fn upstream(&self, url: String, headers: HashMap<String, String>) -> Result<AudioSource> {
-        self.register_stream(StreamEntry::Upstream {
+        let token = self.insert_stream(StreamEntry::Upstream {
             url,
             headers,
             expires_at: Instant::now() + SOURCE_TTL,
-        })
+        })?;
+        Ok(AudioSource::stream(token))
     }
 
-    fn register_stream(&self, entry: StreamEntry) -> Result<AudioSource> {
+    fn insert_stream(&self, entry: StreamEntry) -> Result<String> {
         let token = format!("sdk_{}", uuid::Uuid::new_v4().simple());
         let now = Instant::now();
         let mut map = self.streams.write().unwrap_or_else(|e| e.into_inner());
@@ -159,7 +189,7 @@ impl AudioStore {
                     .remove(&key);
             }
         });
-        Ok(AudioSource::stream(token))
+        Ok(token)
     }
 
     pub(crate) async fn serve(
@@ -290,5 +320,54 @@ mod tests {
         assert_eq!(parse_byte_range("bytes=-10", 100), Some((90, 99)));
         assert_eq!(parse_byte_range("bytes=90-500", 100), Some((90, 99)));
         assert_eq!(parse_byte_range("bytes=100-110", 100), None);
+    }
+
+    #[tokio::test]
+    async fn pcm_stream_labels_private_live_pipe() {
+        let store = AudioStore::new().unwrap();
+        let source = store
+            .stream_pcm(24_000, 1, "S16_LE", Body::from(vec![1u8, 2, 3, 4]))
+            .unwrap();
+        let AudioSource::PcmStream {
+            id,
+            sample_rate,
+            channels,
+            format,
+        } = &source
+        else {
+            panic!("expected pcm stream source");
+        };
+        assert!(id.starts_with("sdk_"));
+        assert_eq!(*sample_rate, 24_000);
+        assert_eq!(*channels, 1);
+        assert_eq!(format, "S16_LE");
+        assert_eq!(store.active_streams(), 1);
+
+        let response = store
+            .serve(Method::GET, id, &HeaderMap::new())
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/octet-stream"
+        );
+        let body = axum::body::to_bytes(response.into_body(), 16).await.unwrap();
+        assert_eq!(&body[..], &[1, 2, 3, 4]);
+        assert_eq!(store.active_streams(), 1);
+    }
+
+    #[tokio::test]
+    async fn pcm_stream_rejects_unsupported_parameters() {
+        let store = AudioStore::new().unwrap();
+        for (rate, channels, format) in [
+            (44_100, 1, "S16_LE"),
+            (24_000, 3, "S16_LE"),
+            (24_000, 1, "F32_LE"),
+        ] {
+            assert!(store
+                .stream_pcm(rate, channels, format, Body::empty())
+                .is_err());
+        }
+        assert_eq!(store.active_streams(), 0);
     }
 }

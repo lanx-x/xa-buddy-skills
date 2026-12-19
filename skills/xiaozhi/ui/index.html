@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小智 - xa-buddy</title>
+  <script>
+    // Resolve the theme before any panel content can paint.
+    (() => {
+      let theme;
+      try { theme = window.parent.document.documentElement.dataset.theme; } catch {}
+      if (theme !== 'light' && theme !== 'dark') {
+        try { theme = localStorage.getItem('xa-theme'); } catch {}
+      }
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #f5f6f7; --card: #ffffff; --border: #dce0e5; --text: #414b55; --muted: #657381;
+      --accent: #057feb; --ok: #10b981; --danger: #e11d48; --subtle: #f5f6f7;
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #111519; --card: #1b2127; --border: #2b343d; --text: #f0f3f5; --muted: #94a3b8;
+      --accent: #8dbfff; --ok: #34d399; --danger: #fb7185; --subtle: #20272e;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); }
+    body {
+      padding: 16px clamp(8px, 3%, 20px);
+      font-family: Verdana, Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+      font-size: 13px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); }
+    .panel { display: flex; flex-direction: column; gap: 16px; }
+    .panel-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .panel-header > * { min-width: 0; max-width: 100%; }
+    .panel-header h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; color: var(--text); }
+    .panel-header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 18px; }
+    .panel > .status:empty { display: none; }
+    .status { color: var(--ok); font-size: 12px; font-weight: 500; line-height: 18px; }
+    .status.err { color: var(--danger); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 16px; }
+    h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--text); }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .guide { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .guide li { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .guide-num {
+      flex: 0 0 auto; width: 20px; height: 20px; margin-top: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 999px; background: rgba(5, 127, 235, 0.12); color: var(--accent);
+      font-size: 11px; font-weight: 700; line-height: 1;
+    }
+    html[data-theme="dark"] .guide-num { background: rgba(141, 191, 255, 0.16); }
+    .guide strong { color: var(--text); font-weight: 600; }
+    .card-head h3 { margin: 0; }
+    .desc { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .field-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .field-stack > .desc { margin-top: -2px; }
+    .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .field > label, .field > .field-label { font-size: 12px; font-weight: 600; color: var(--text); }
+    .check { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+    .check input[type="checkbox"] { width: auto; flex: 0 0 auto; margin: 0; }
+    .code-row {
+      position: relative; display: flex; align-items: center; justify-content: center;
+      gap: 14px; min-width: 0; min-height: 36px; padding: 4px 0;
+    }
+    .code-row.copied .bind-code { opacity: 0; }
+    .bind-code {
+      min-width: 0; color: var(--text); white-space: nowrap; cursor: pointer;
+      font: 600 32px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: 0.16em; font-variant-numeric: tabular-nums; user-select: all;
+    }
+    .bind-code.empty {
+      cursor: default; color: var(--muted); white-space: normal;
+      font: 400 13px/1.5 Verdana, Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+      letter-spacing: 0; user-select: none;
+    }
+    .code-hint {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      color: var(--ok); font-size: 18px; font-weight: 600; line-height: 1.2;
+      opacity: 0; pointer-events: none; transition: opacity 0.15s;
+    }
+    .code-hint.copied { opacity: 1; }
+    .panel button.icon-btn.secondary {
+      flex: 0 0 auto; width: 28px; height: 28px; min-width: 0; padding: 0;
+      border-radius: 4px; color: var(--muted);
+    }
+    .panel button.icon-btn.secondary:enabled:hover { color: var(--accent); border-color: var(--accent); }
+    .panel button.icon-btn svg { display: block; width: 15px; height: 15px; }
+    .badge {
+      display: inline-flex; align-items: center; flex: 0 0 auto;
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: var(--subtle); color: var(--muted);
+    }
+    .badge.ok { background: #d1fae5; color: #047857; }
+    .badge.pending { background: #e0efff; color: #075ca8; }
+    html[data-theme="dark"] .badge.ok { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    html[data-theme="dark"] .badge.pending { background: rgba(5, 114, 206, 0.22); color: #b8d7ff; }
+    .bind-state { min-width: 0; }
+    .field-stack .xa-actions { margin-top: 0; }
+    .kv-list { margin-top: 12px; border-top: 1px solid var(--border); }
+    .kv-row {
+      display: flex; align-items: center; gap: 10px; min-width: 0;
+      padding: 8px 0; border-bottom: 1px solid var(--border);
+    }
+    .kv-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .kv-key { flex: 0 0 auto; width: 92px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .kv-val {
+      flex: 1; min-width: 0; color: var(--text);
+      font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 640px) {
+      .grid2 { grid-template-columns: minmax(0, 1fr); }
+      .kv-row { flex-wrap: wrap; }
+      .kv-val { flex-basis: calc(100% - 102px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+  <link rel="stylesheet" href="/controls.css" />
+  <script src="/panel-dialog.js"></script>
+</head>
+<body>
+  <div class="panel">
+    <header class="panel-header">
+      <div>
+        <h2>小智</h2>
+        <p>通过小智 WebSocket 对话，使用小智服务端已配置的模型与音色。</p>
+      </div>
+    </header>
+    <div id="status" class="status" role="status"></div>
+
+    <section class="card">
+      <h3>使用说明</h3>
+      <ol id="guideUnbound" class="guide">
+        <li><span class="guide-num">1</span><span><strong>获取验证码：</strong>未绑定时“云端绑定”会自动申请并显示六位验证码，点击验证码即可复制；需要更换时点击验证码旁的刷新图标。</span></li>
+        <li><span class="guide-num">2</span><span><strong>控制台新建设备：</strong>登录 <a href="https://xiaozhi.me/console/" target="_blank" rel="noreferrer">小智控制台</a>，进入智能体页面的设备列表，新建设备并输入上面的验证码。</span></li>
+        <li><span class="guide-num">3</span><span><strong>自动完成绑定：</strong>输入验证码后无需手动确认，回到本面板等待自动检测（或直接说“你好小智”）即可；绑定成功后说“你好小智”开始对话。绑定信息会持久保存，重启无需重复绑定；如需解绑，请到控制台设备列表操作。</span></li>
+      </ol>
+      <ol id="guideBound" class="guide" hidden>
+        <li><span class="guide-num">1</span><span><strong>开始对话：</strong>直接说“你好小智”即可通过小智服务端配置的模型与音色对话。</span></li>
+        <li><span class="guide-num">2</span><span><strong>调整设置：</strong>聊天模型和自定义音色请在小智控制台配置；连续对话与上下文轮数可在下方“对话设置”中修改并保存。</span></li>
+        <li><span class="guide-num">3</span><span><strong>解绑设备：</strong>绑定信息已持久保存在本机，重启无需重复绑定；如需解绑，请前往 <a href="https://xiaozhi.me/console/" target="_blank" rel="noreferrer">小智控制台</a> 设备列表操作。</span></li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h3>云端绑定</h3>
+        <span id="bindBadge" class="badge">加载中</span>
+      </div>
+
+      <div id="bindBound" class="bind-state" hidden>
+        <p class="desc">设备已绑定，连接凭据已保存在本机，直接说“你好小智”即可开始对话。如需解绑，请前往 <a href="https://xiaozhi.me/console/" target="_blank" rel="noreferrer">小智控制台</a> 的设备列表中操作。</p>
+      </div>
+
+      <div id="bindUnbound" class="bind-state" hidden>
+        <div class="field-stack">
+          <div id="codeRow" class="code-row">
+            <span id="activationCode" class="bind-code empty" onclick="copyCode()">尚未获取验证码</span>
+            <span id="codeHint" class="code-hint"></span>
+            <button id="refreshCodeBtn" class="secondary icon-btn" type="button" onclick="startBinding()" title="重新获取验证码" aria-label="重新获取验证码" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path>
+                <path d="M21 3v5h-5"></path>
+                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path>
+                <path d="M8 16H3v5"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>对话设置</h3>
+      <div class="field-stack">
+        <label class="check">
+          <input id="continuous" type="checkbox" />
+          <span>连续对话：回复后继续等待下一句</span>
+        </label>
+        <div class="field">
+          <label for="timeout">连续对话等待时间（秒）</label>
+          <input id="timeout" type="number" min="5" max="180" value="30" />
+        </div>
+        <p class="desc">自定义音色及兼容聊天模型在小智服务端配置；连续对话上下文由服务端会话保持，单条文本上限 16 个字符。</p>
+        <div class="xa-actions">
+          <button type="button" onclick="save()">保存设置</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>云端设备身份</h3>
+      <p class="desc">技能首次启动时自动生成并保存独立身份，不会使用 xa-server 音箱或宿主机的 MAC。</p>
+      <div class="kv-list">
+        <div class="kv-row">
+          <span class="kv-key">云端设备 ID</span>
+          <code class="kv-val" id="device">加载中</code>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">客户端 ID</span>
+          <code class="kv-val" id="client">加载中</code>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const API = '/skills/xiaozhi/api';
+    let otaUrl = 'https://api.tenclass.net/xiaozhi/ota/';
+    let busy = false;
+    let pollTimer = null;
+    let pollingMode = 'none';
+    let copyHintTimer = null;
+    let currentBind = { bound: false, binding_pending: false, activation_code: '' };
+
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'xa:context' && ['light', 'dark'].includes(e.data.theme)) {
+        document.documentElement.dataset.theme = e.data.theme;
+        document.documentElement.style.colorScheme = e.data.theme;
+      }
+    });
+
+    function show(text, error) {
+      const status = $('status');
+      status.textContent = text;
+      status.className = 'status' + (error ? ' err' : '');
+      if (window.parent !== window && error) {
+        window.parent.postMessage({ type: 'xa:toast', level: 'error', message: text }, '*');
+      }
+    }
+
+    function setBusy(value) {
+      busy = value;
+      ['refreshCodeBtn'].forEach((id) => {
+        const el = $(id);
+        if (el) el.disabled = value;
+      });
+    }
+
+    function renderBind(state) {
+      const bound = !!state.bound;
+      const pending = !!state.binding_pending;
+      const code = state.activation_code || '';
+      currentBind = { bound, binding_pending: pending, activation_code: code };
+      const badge = $('bindBadge');
+      if (bound) {
+        badge.className = 'badge ok';
+        badge.textContent = '已绑定';
+      } else if (pending) {
+        badge.className = 'badge pending';
+        badge.textContent = '待确认';
+      } else {
+        badge.className = 'badge';
+        badge.textContent = '未绑定';
+      }
+      $('bindBound').hidden = !bound;
+      $('bindUnbound').hidden = bound;
+      $('guideUnbound').hidden = bound;
+      $('guideBound').hidden = !bound;
+      setPolling(bound ? 'bound' : pending ? 'pending' : 'none');
+      if (!bound) {
+        const codeEl = $('activationCode');
+        codeEl.dataset.code = code;
+        clearTimeout(copyHintTimer);
+        $('codeRow').classList.remove('copied');
+        const hint = $('codeHint');
+        hint.className = 'code-hint';
+        if (code) {
+          codeEl.textContent = code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
+          codeEl.className = 'bind-code';
+        } else {
+          codeEl.textContent = '尚未获取验证码';
+          codeEl.className = 'bind-code empty';
+        }
+        hint.textContent = '';
+        $('refreshCodeBtn').hidden = false;
+      }
+      if (bound) $('refreshCodeBtn').hidden = true;
+    }
+
+    async function load() {
+      try {
+        const r = await fetch(`${API}/config`);
+        if (!r.ok) throw Error(await r.text());
+        const c = await r.json();
+        if (c.ota_url) otaUrl = c.ota_url;
+        $('device').textContent = c.device_id || '生成中';
+        $('client').textContent = c.client_id || '生成中';
+        $('continuous').checked = c.continuous !== false;
+        $('timeout').value = c.session_timeout_secs || 30;
+        renderBind({ bound: c.bound, binding_pending: c.binding_pending, activation_code: c.activation_code });
+        if (c.bound || c.binding_pending) checkBinding();
+        else if (!c.activation_code) startBinding();
+      } catch (e) {
+        show('读取设置失败：' + e.message, true);
+      }
+    }
+
+    async function save() {
+      show('正在保存…');
+      const payload = {
+        ota_url: otaUrl,
+        continuous: $('continuous').checked,
+        session_timeout_secs: Number($('timeout').value),
+      };
+      try {
+        const r = await fetch(`${API}/config`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!r.ok) throw Error(await r.text());
+        await load();
+        show('设置已保存');
+        return true;
+      } catch (e) {
+        show('保存失败：' + e.message, true);
+        return false;
+      }
+    }
+
+    async function startBinding() {
+      if (busy) return;
+      setBusy(true);
+      show('正在向小智 OTA 服务申请绑定码…');
+      try {
+        const r = await fetch(`${API}/binding/start`, { method: 'POST' });
+        if (!r.ok) throw Error(await r.text());
+        const x = await r.json();
+        renderBind({ bound: x.bound, binding_pending: x.binding_pending, activation_code: x.activation_code });
+        setBusy(false);
+        if (x.bound) {
+          show('设备已绑定，可直接开始对话');
+        } else if (x.binding_pending) {
+          show('请到小智控制台添加设备并输入验证码，完成后会自动确认绑定');
+        } else {
+          show('已获取绑定信息');
+        }
+      } catch (e) {
+        setBusy(false);
+        show('获取绑定码失败：' + e.message, true);
+      }
+    }
+
+    function setPolling(mode) {
+      if (mode === pollingMode) return;
+      pollingMode = mode;
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      if (mode !== 'none') schedulePoll();
+    }
+
+    function schedulePoll() {
+      if (pollingMode === 'none') return;
+      const delay = pollingMode === 'pending' ? 3000 : 10000;
+      pollTimer = setTimeout(async () => {
+        pollTimer = null;
+        await checkBinding();
+        if (!pollTimer) schedulePoll();
+      }, delay);
+    }
+
+    async function checkBinding() {
+      if (busy) return;
+      try {
+        const r = await fetch(`${API}/binding/check`, { method: 'POST' });
+        if (!r.ok) return;
+        const x = await r.json();
+        const wasBound = currentBind.bound;
+        const wasPending = currentBind.binding_pending;
+        renderBind({ bound: x.bound, binding_pending: x.binding_pending, activation_code: x.activation_code });
+        if (!wasBound && x.bound) {
+          show('设备绑定成功，可以说“你好小智”开始对话');
+        } else if (wasBound && !x.bound) {
+          if (x.binding_pending) {
+            show('检测到云端已解绑，请到小智控制台重新添加设备并输入验证码');
+          } else {
+            show('检测到云端已解绑，正在重新获取验证码');
+            if (!x.activation_code) startBinding();
+          }
+        } else if (!wasPending && x.binding_pending && !x.bound) {
+          show('请到小智控制台添加设备并输入验证码，完成后会自动确认绑定');
+        }
+      } catch (e) {
+        // Transient polling errors are ignored; the next tick retries.
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && (currentBind.bound || currentBind.binding_pending)) checkBinding();
+    });
+
+    async function copyCode() {
+      const code = $('activationCode').dataset.code || '';
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+        const hint = $('codeHint');
+        $('codeRow').classList.add('copied');
+        hint.textContent = '已复制';
+        hint.className = 'code-hint copied';
+        clearTimeout(copyHintTimer);
+        copyHintTimer = setTimeout(() => {
+          $('codeRow').classList.remove('copied');
+          hint.textContent = '';
+          hint.className = 'code-hint';
+        }, 1500);
+      } catch (e) {
+        show('复制失败，请手动选择验证码', true);
+      }
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        show('已复制');
+      } catch (e) {
+        show('复制失败，请手动选择文本', true);
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>

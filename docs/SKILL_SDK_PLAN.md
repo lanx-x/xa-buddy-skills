@@ -54,7 +54,7 @@ Rust 技能统一在 `src/main.rs` 的固有 `impl` 上使用 `#[xa_skill]`。SD
 - `.expect_reply()` 和 `.expect_reply_for(duration)` 仅适用于语音的最后一个 `speak` 或 `play_audio`。省略时结束会话，默认等待 10 秒。SDK 校验回复，server 管理播报、开麦和超时。
 - `Executor` 用于自定义 API 和后台任务。一次 `execute(device_id, Vec<Action>)` 对应一次 `POST /actions`。整组先校验，执行遇错停止，已执行的动作不回滚。需要 `proactive` 和各动作权限，遵守勿扰。
 - `Config<T>` 是读取时的配置快照。业务在 `#[on_config_change]` 中校验、构造新状态，全部成功再替换。配置读写用 `ConfigStore`，写入由 SDK 串行化并原子替换。动态触发词用 `Triggers::update`，设备列表用 `Devices::list`。外部 HTTP 请求可使用 `HttpClient`，它不携带内部凭据。
-- `Audio::file`、`Audio::url` 和 `Audio::stream(id)` 对应协议来源。需要 SDK 临时托管时注入 `AudioStore`，使用 `bytes`、`stream` 或 `upstream` 取得私有来源。托管 ID 以 `sdk_` 开头，310 秒后回收，最多 256 项、缓存字节合计 128 MiB。一次性流的 HEAD 不消耗正文。长媒体需要持续支持重读时使用自己的私有流路由。
+- `Audio::file`、`Audio::url`、`Audio::stream(id)` 和 `Audio::pcm_stream(id, sample_rate, channels, format)` 对应协议来源。需要 SDK 临时托管时注入 `AudioStore`，使用 `bytes`、`stream`、`stream_pcm` 或 `upstream` 取得私有来源；`stream_pcm` 提供 `S16_LE` 原始 PCM（采样率 8/12/16/24/48 kHz，单声道或双声道），由服务端按元数据直推音箱。托管 ID 以 `sdk_` 开头，310 秒后回收，最多 256 项、缓存字节合计 128 MiB。一次性流的 HEAD 不消耗正文。长媒体需要持续支持重读时使用自己的私有流路由。
 
 ## 验证与技能示例
 
