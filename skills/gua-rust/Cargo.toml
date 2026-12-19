@@ -6,7 +6,7 @@ license.workspace = true
 authors.workspace = true
 
 [package.metadata.xa-buddy-skills]
-files = ["seg1.mp3", "seg2.mp3"]
+files = ["seg1.mp3", "seg2.mp3", "icon.svg"]
 
 [dependencies]
 xa-skill-sdk.workspace = true

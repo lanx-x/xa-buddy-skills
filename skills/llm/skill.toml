@@ -4,7 +4,7 @@ name = "大模型对话"
 version = "0.2.2"
 min_server_version = "0.1.7"
 description = "接入任意 OpenAI 兼容 REST API（OpenAI / DeepSeek / 通义千问 / Ollama 等），支持多 Provider 语音指定与网页对话"
-icon = "🤖"
+icon = "icon.svg"
 entrypoint = "bin/xa-skill-llm"
 ui_dir = "ui"
 

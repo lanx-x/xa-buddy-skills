@@ -4,7 +4,7 @@ name = "语音规则"
 version = "0.2.0"
 min_server_version = "0.1.7"
 description = "按关键词或正则匹配语音，执行本地动作或交给远端服务响应"
-icon = "🔗"
+icon = "icon.svg"
 entrypoint = "bin/xa-skill-rules"
 ui_dir = "ui"
 

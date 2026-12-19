@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import shutil
@@ -22,6 +23,31 @@ def extract_version(tag: str) -> str:
     if "-v" in tag:
         return tag.split("-v", 1)[1]
     return tag.lstrip("v")
+
+
+def resolve_icon(manifest: dict, skill_dir: str) -> str:
+    icon = str(manifest.get("icon") or "").strip()
+    if not icon:
+        return "🧩"
+    if icon.startswith(("http://", "https://", "data:", "/")):
+        return icon
+    path = Path(icon)
+    if path.is_absolute() or ".." in path.parts:
+        raise SystemExit(f"Invalid skill icon path: {icon}")
+    source = Path(skill_dir) / path
+    if not source.is_file():
+        raise SystemExit(f"Skill icon file not found: {source}")
+    mime = {
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".ico": "image/x-icon",
+        ".gif": "image/gif",
+    }.get(path.suffix.lower(), "application/octet-stream")
+    encoded = base64.b64encode(source.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
 
 
 def main() -> None:
@@ -50,7 +76,7 @@ def main() -> None:
         "version": version,
         "description": manifest.get("description", ""),
         "author": "lanx-x",
-        "icon": manifest.get("icon") or "🧩",
+        "icon": resolve_icon(manifest, args.skill_dir),
         "homepage": f"https://github.com/{args.source_repo}/tree/main/{args.skill_dir}",
         "keywords": manifest.get("triggers", {}).get("keywords", []),
         "min_server_version": args.min_server_version,

@@ -4,7 +4,7 @@ name = "日程管理"
 version = "0.2.0"
 min_server_version = "0.1.7"
 description = "支持 .ics / Apple 家庭日历订阅、早间汇总播报、提前提醒及语音查询"
-icon = "📅"
+icon = "icon.svg"
 entrypoint = "bin/xa-skill-schedule"
 ui_dir = "ui"
 
