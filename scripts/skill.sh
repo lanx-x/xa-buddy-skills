@@ -209,6 +209,7 @@ package_one() {
     fi
     cp "$bin_path" "${stage_dir}/bin/${bin_name}"
     chmod +x "${stage_dir}/bin/${bin_name}"
+    python3 "${ROOT_DIR}/scripts/package_manifest.py" "$skill_dir" "$stage_dir"
     zip_name="${pkg_name}-${platform}.zip"
   else
     # Validate Python files without polluting stage with .venv

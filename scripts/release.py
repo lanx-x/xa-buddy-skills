@@ -9,6 +9,8 @@ import subprocess
 import tomllib
 from zipfile import ZipFile, ZIP_DEFLATED
 
+from package_manifest import package_files
+
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
     "linux-x86_64-musl": "x86_64-unknown-linux-musl",
@@ -42,8 +44,10 @@ def plan(name: str, tag: str | None = None) -> dict:
         prefix = manifest["id"]
         targets = {"any": ""}
     elif runtime is None:
-        package = tomllib.loads((directory / "Cargo.toml").read_text())["package"]
+        cargo_manifest = tomllib.loads((directory / "Cargo.toml").read_text())
+        package = cargo_manifest["package"]
         prefix = package["name"]
+        extra_files = [path.as_posix() for path in package_files(directory)]
         targets = TARGETS
     else:
         raise ValueError(f"Unsupported runtime {runtime}")
@@ -57,6 +61,7 @@ def plan(name: str, tag: str | None = None) -> dict:
         "prefix": prefix,
         "entry": str(entry),
         "ui": ui,
+        "files": extra_files if runtime is None else [],
     }
 
 
@@ -86,6 +91,9 @@ def build(info: dict, platform: str, output: Path) -> None:
                 raise ValueError(f"Wrong binary for {platform}")
         files[entry] = binary
         files[Path("skill.toml")] = directory / "skill.toml"
+        for relative in info["files"]:
+            path = Path(relative)
+            files[path] = directory / path
         if info["ui"]:
             for path in (directory / info["ui"]).rglob("*"):
                 if path.is_file() and path.name != ".DS_Store":

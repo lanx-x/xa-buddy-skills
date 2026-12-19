@@ -50,6 +50,7 @@ The SDK and attribute macro live in sdk/rust. Shared protocol, speaker types and
 2. Use #[xa_skill] on an inherent impl in src/main.rs. See skills/wol.
 3. Keep dependencies static-musl compatible (`rustls-tls`, no OpenSSL/glibc C deps).
 4. Verify with `cargo test --workspace`.
+5. Declare extra runtime files in the crate's `[package.metadata.xa-buddy-skills]` table, for example `files = ["assets/intro.mp4"]`. Local and release packagers include these tracked files at the same relative paths; the executable, `skill.toml`, and declared UI are handled automatically.
 
 ### Python Skill
 Declare `runtime = "python"` in skill.toml. Set `XA_RUNTIME=python` to use the `xa-buddy-python` image, based on `ghcr.io/astral-sh/uv:python3.12-alpine` (`python3` + `uv`, `UV_CACHE_DIR=/app/data/.cache/uv`). Reference implementation: [skills/gua-python](skills/gua-python).
