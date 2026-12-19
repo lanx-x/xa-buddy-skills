@@ -3,14 +3,14 @@ id = "xiaozhi"
 name = "小智语音"
 version = "0.1.1"
 min_server_version = "0.1.15"
-description = "说「你好小智」连接小智服务端，使用服务端配置的模型/音色进行语音聊天. 使用「退出对话」手动退出, 或者超时退出. 使用音箱助手可以连续对话, 使用云端接入每轮对话都要手动唤醒开麦"
+description = "以「我找小智」开始，使用服务端配置的模型/音色进行语音聊天. 使用音箱助手可以连续对话, 使用云端接入每轮对话都要手动唤醒开麦"
 icon = "icon.svg"
 entrypoint = "bin/xa-skill-xiaozhi"
 ui_dir = "ui"
 
 [triggers]
 priority = 70
-keywords = ["你好小智"]
+keywords = ["我找小智"]
 regex = []
 events = []
 wake_words = []
