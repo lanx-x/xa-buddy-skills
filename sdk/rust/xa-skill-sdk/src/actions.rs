@@ -50,6 +50,13 @@ impl Action {
     pub fn set_volume(value: u8) -> Self {
         VoiceAction::SetVolume { value }.into()
     }
+    pub fn invoke_skill(skill_id: impl Into<String>, text: impl Into<String>) -> Self {
+        VoiceAction::InvokeSkill {
+            skill_id: skill_id.into(),
+            text: text.into(),
+        }
+        .into()
+    }
     pub fn expect_reply(self) -> Self {
         self.follow_up(None)
     }
@@ -75,6 +82,26 @@ pub(crate) fn wire(actions: Vec<Action>) -> Result<Vec<VoiceAction>> {
         .into_iter()
         .map(|a| a.0.map_err(anyhow::Error::msg))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invoke_skill_builder_roundtrips() {
+        let response =
+            voice_result(Some(vec![Action::invoke_skill("radio", "播放中国之声")])).unwrap();
+        assert_eq!(
+            serde_json::to_value(&response).unwrap(),
+            serde_json::json!({
+                "handled": true,
+                "actions": [{"type":"invoke_skill","skill_id":"radio","text":"播放中国之声"}]
+            })
+        );
+        let invalid = voice_result(Some(vec![Action::invoke_skill("", "x")]));
+        assert!(invalid.is_err());
+    }
 }
 
 pub fn voice_result(value: Option<Vec<Action>>) -> Result<VoiceInvokeResponse> {

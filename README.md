@@ -23,26 +23,26 @@ Voice and media handlers return actions. The server owns speaker control, playba
 For custom installations, grant only the permissions needed by installed skills in the server's Compose `.env` and recreate the server container. Gua requires no additional grant.
 
 ```dotenv
-XA_SKILL_GRANTS='{"schedule":["proactive"],"rules":["media_control","set_volume","play_media","send_udp"],"music":["proactive","media_control","play_media"],"radio":["proactive","media_control","play_media"],"llm":["proactive"],"wol":["proactive","send_udp"]}'
+XA_SKILL_GRANTS='{"schedule":["proactive"],"rules":["compose","media_control","set_volume","play_media","send_udp"],"music":["proactive","media_control","play_media"],"radio":["proactive","media_control","play_media"],"llm":["proactive"],"wol":["proactive","send_udp"]}'
 ```
 
 The example lists every supported grant. Use only the ones you need. Voice replies need no `proactive` grant. Panel playback, panel speech and manual wake requests use `Executor` and require `proactive` plus the permission for the requested action. Set `XA_RUNTIME=python` for Gua.
 
-## Voice rules
+## Rules & orchestration
 
-Use the `rules` panel to configure local actions or remote Webhook responses. The first enabled match wins. Local responses run an ordered list of actions and always end the conversation. Remote responses forward the utterance to a Webhook and may request a follow-up with `expect_reply`. Only grant `send_udp` if needed. Remote UDP also requires explicit opt-in on each trusted rule.
+Use the `rules` panel (规则与编排) to configure an ordered list of steps for each rule. The first enabled match wins. Steps can call other installed skills with `invoke_skill`, call HTTP endpoints with `http_request`, or run built-in actions; `invoke_skill` and `http_request` require the `compose` grant. HTTP response actions are parsed in place as speech, actions, or audio, but cannot ask follow-up questions or call skills. Only grant `send_udp` if needed; HTTP response UDP actions also require `allow_udp` on the HTTP step.
 
-See [configuration and Webhook formats](https://github.com/lanx-x/xa-buddy/blob/main/docs/SKILL_DEV_GUIDE.md#使用语音规则). Use `GET` and `PUT /skills/rules/api/config` for the full rule list.
+See [configuration and HTTP step formats](https://github.com/lanx-x/xa-buddy/blob/main/docs/SKILL_DEV_GUIDE.md#使用语音规则). Use `GET` and `PUT /skills/rules/api/config` for the full rule list.
 
-In **规则测试**, enter a phrase and click **测试** to preview the first enabled match. The panel shows local actions, a remote request, or a no-match message. Only a remote preview offers **发送请求**. Confirming sends a real HTTP request that may trigger external operations. The panel never runs the returned actions on speakers.
+In **规则测试**, enter a phrase and click **测试** to preview the first enabled match. The panel shows the matched rule and its rendered steps, or a no-match message. Testing never runs actions on speakers and never sends HTTP requests.
 
-For the same flow, post `{"text":"早上好","dry_run":true}` to `/skills/rules/api/test`. After confirmation, post the same text with `dry_run: false` and the preview’s `rule` object as `expected_rule`. A different matched rule returns HTTP 409. No match returns `matched: false`. Neither case sends a remote request.
+For the same flow, post `{"text":"早上好"}` to `/skills/rules/api/test`. No match returns `matched: false`. The response contains the matched rule and rendered steps without executing them or sending HTTP requests.
 
 ## Skills
 
 | Skill | ID | Runtime | Tag Pattern |
 | :--- | :--- | :--- | :--- |
-| 语音规则 | `rules` | Rust (musl) | `rules-v*` |
+| 规则与编排 | `rules` | Rust (musl) | `rules-v*` |
 | 日程管理 | `schedule` | Rust (musl) | `schedule-v*` |
 | 大模型对话 | `llm` | Rust (musl) | `llm-v*` |
 | 音乐库 | `music` | Rust (musl) | `music-v*` |

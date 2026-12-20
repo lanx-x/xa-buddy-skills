@@ -118,6 +118,23 @@ impl CoreClient {
         resp.json().await.context("decode list_devices response")
     }
 
+    pub async fn list_skills(&self) -> Result<Vec<CoreSkillSummary>> {
+        let url = format!("{}/skills", self.base_url);
+        let resp = self
+            .http
+            .get(&url)
+            .header("authorization", self.auth_header())
+            .send()
+            .await
+            .with_context(|| format!("GET {url}"))?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            bail!("Core list_skills failed ({status}): {body}");
+        }
+        resp.json().await.context("decode list_skills response")
+    }
+
     async fn submit(&self, device_id: &str, actions: Vec<VoiceAction>) -> Result<ActionResult> {
         let response = self
             .http
@@ -221,7 +238,7 @@ use actions::wire;
 pub use actions::Action;
 use capabilities::Host;
 pub use capabilities::{
-    Config, ConfigStore, DataDir, Devices, Executor, HttpClient, MediaSession, Triggers,
+    Config, ConfigStore, DataDir, Devices, Executor, HttpClient, MediaSession, Skills, Triggers,
 };
 pub use xa_skill_macros::xa_skill;
 pub use xa_skill_protocol::{
@@ -231,9 +248,10 @@ pub use xa_skill_protocol::{
 
 pub mod prelude {
     pub use crate::{
-        xa_skill, Action, Audio, AudioStore, Config, ConfigStore, CoreDynamicTriggersRequest, Cron,
-        DataDir, Devices, Event, ExecutionResult, Executor, HttpClient, MediaEvent, MediaEventKind,
-        MediaSession, Result, SkillTest, Triggers, UdpDatagram, Voice,
+        xa_skill, Action, Audio, AudioStore, Config, ConfigStore, CoreDynamicTriggersRequest,
+        CoreSkillSummary, Cron, DataDir, Devices, Event, ExecutionResult, Executor, HttpClient,
+        MediaEvent, MediaEventKind, MediaSession, Result, SkillTest, Skills, Triggers, UdpDatagram,
+        Voice,
     };
     pub use axum::{
         extract::{Path, Query},

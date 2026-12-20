@@ -26,7 +26,7 @@ The SDK and attribute macro live in sdk/rust. Shared protocol, speaker types and
 ├── Cargo.toml                           # Rust workspace root (Rust skills + shared dependency pins)
 ├── sdk/rust/                            # xa-skill-sdk and xa-skill-macros
 ├── skills/
-│   ├── rules/                           # Rust: local actions and Webhook (tag: rules-v*)
+│   ├── rules/                           # 规则与编排: ordered steps with invoke_skill/http_request (tag: rules-v*)
 │   ├── schedule/                        # Rust: calendar (tag: schedule-v*)
 │   ├── llm/                             # Rust: OpenAI-compatible LLM multi-turn chat (tag: llm-v*)
 │   ├── music/                           # Rust: Jellyfin / Plex / Subsonic / 飞牛音乐 (tag: music-v*)

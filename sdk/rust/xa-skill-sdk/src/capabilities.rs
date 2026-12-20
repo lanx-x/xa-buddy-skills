@@ -55,6 +55,13 @@ impl Devices {
     }
 }
 #[derive(Clone)]
+pub struct Skills(CoreClient);
+impl Skills {
+    pub async fn list(&self) -> Result<Vec<CoreSkillSummary>> {
+        self.0.list_skills().await
+    }
+}
+#[derive(Clone)]
 pub struct Executor(CoreClient);
 impl Executor {
     pub async fn execute(&self, device_id: &str, actions: Vec<Action>) -> Result<ExecutionResult> {
@@ -132,6 +139,7 @@ macro_rules! capability {
 capability!(ConfigStore, h, h.config.clone());
 capability!(AudioStore, h, h.audio.clone());
 capability!(Devices, h, Devices(h.core.clone()));
+capability!(Skills, h, Skills(h.core.clone()));
 capability!(Triggers, h, Triggers(h.core.clone()));
 capability!(HttpClient, h, HttpClient(h.http.clone()));
 capability!(DataDir, h, DataDir(h.data_dir.clone()));
