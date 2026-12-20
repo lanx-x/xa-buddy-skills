@@ -138,7 +138,7 @@
         <label><input type="checkbox" id="enabled" checked> 启用规则</label>
       </div>
       <div class="block">
-        <p class="meta">按顺序执行以下步骤；「调用技能」会调用目标技能，「调用 HTTP 接口」会在前一步完成后发送请求。HTTP 响应可自动解析为播报、动作或音频，不能追问或调用技能；步骤失败后整条规则终止。</p>
+        <p class="meta">按顺序执行以下步骤；「延迟等待」会让后续步骤暂停指定毫秒后再执行，「调用技能」会调用目标技能，「调用 HTTP 接口」会在前一步完成后发送请求并可按配置重试。HTTP 响应可自动解析为播报、动作或音频，不能追问或调用技能；步骤失败后整条规则终止。</p>
         <div id="actions" class="list"></div>
         <button class="secondary block" onclick="addAction()">＋ 添加步骤</button>
       </div>
@@ -180,7 +180,8 @@
       stop: '停止播放',
       send_udp: '发送 UDP 数据包',
       invoke_skill: '调用技能',
-      http_request: '调用 HTTP 接口'
+      http_request: '调用 HTTP 接口',
+      delay: '延迟等待'
     };
 
     function esc(s) {
@@ -355,10 +356,14 @@
           box.append(responseLabel);
           input('url', '请求地址（HTTP 或 HTTPS，支持模板）', data.url);
           input('timeout_ms', '超时（毫秒）', data.timeout_ms ?? 10000, 'number');
+          input('retries', '失败重试次数（0–5）', data.retries ?? 0, 'number');
           input('headers', '请求头（每行 Key: Value）', formatHeaders(data.headers), 'textarea');
           input('body', '请求体（可选，支持模板）', data.body, 'textarea');
           input('allow_udp', '允许响应动作发送 UDP 数据包（仅对可信服务开启）', null, 'checkbox');
           box.querySelector('[name=allow_udp]').checked = !!data.allow_udp;
+        }
+        if (type.value === 'delay') {
+          input('duration_ms', '延迟时间（毫秒，1–60000）', data.duration_ms ?? 1000, 'number');
         }
         if (type.value === 'set_volume') input('value', '音量（0–100）', data.value ?? 30, 'number');
         if (['play_audio', 'play_media'].includes(type.value)) input('url', '音频地址（HTTP 或 HTTPS）', data.source?.url);
@@ -403,15 +408,23 @@
         if (!url) throw Error('请填写 HTTP 请求地址');
         const timeout = Number(value('timeout_ms') || 10000);
         if (!Number.isFinite(timeout) || timeout <= 0) throw Error('请填写有效的超时时间');
+        const retries = Number(value('retries') || 0);
+        if (!Number.isInteger(retries) || retries < 0 || retries > 5) throw Error('重试次数应为 0 到 5 的整数');
         a.method = value('method') || 'POST';
         a.url = url;
         a.timeout_ms = timeout;
+        a.retries = retries;
         a.response_mode = value('response_mode') || 'auto';
         const headers = parseHeaders(row.querySelector('[name=headers]').value);
         if (Object.keys(headers).length) a.headers = headers;
         const body = row.querySelector('[name=body]').value;
         if (body.trim()) a.body = body;
         if (row.querySelector('[name=allow_udp]').checked) a.allow_udp = true;
+      }
+      if (type === 'delay') {
+        const duration = Number(value('duration_ms') || 1000);
+        if (!Number.isInteger(duration) || duration < 1 || duration > 60000) throw Error('延迟时间应为 1 到 60000 毫秒的整数');
+        a.duration_ms = duration;
       }
       if (type === 'set_volume') {
         if (!value('value')) throw Error('请填写音量');

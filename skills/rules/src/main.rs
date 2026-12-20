@@ -521,6 +521,8 @@ mod rule_tests {
             json!([{"type":"speak","text":"hi","expect_reply":{}}]),
             json!([{"type":"speak","text":"hi"},{"type":"set_volume","value":101}]),
             json!([{"type":"http_request","method":"TRACE","url":"http://example.local"}]),
+            json!([{"type":"http_request","url":"http://example.local","retries":6}]),
+            json!([{"type":"delay","duration_ms":0}]),
             json!([{"type":"play_media","source":{"type":"file","path":"a.mp3"}}]),
         ] {
             let cfg = serde_json::from_value(json!({
@@ -565,8 +567,10 @@ mod rule_tests {
                     "url": "http://example.local/switch?from={{match.1}}",
                     "headers": {"X-Device": "{{device_id}}"},
                     "body": "{\"text\": \"{{text}}\"}",
+                    "retries": 2,
                     "response_mode": "auto"
                 }),
+                json!({"type": "delay", "duration_ms": 1200}),
             ],
             Some(&vars),
         )
@@ -579,7 +583,9 @@ mod rule_tests {
         );
         assert_eq!(value[1]["headers"]["X-Device"], json!("speaker"));
         assert_eq!(value[1]["body"], json!("{\"text\": \"早安北京\"}"));
+        assert_eq!(value[1]["retries"], json!(2));
         assert_eq!(value[1]["response_mode"], json!("auto"));
+        assert_eq!(value[2], json!({"type":"delay","duration_ms":1200}));
         assert!(local_actions(
             &[json!({"type":"invoke_skill","skill_id":"","text":"播放"})],
             None
@@ -614,7 +620,7 @@ mod rule_tests {
                 {
                     "type":"http_request","method":"GET",
                     "url":"http://example.local/%E5%8C%97%E4%BA%AC",
-                    "headers":{},"body":"","response_mode":"auto","allow_udp":false
+                    "headers":{},"body":"","retries":0,"response_mode":"auto","allow_udp":false
                 }
             ])
         );
