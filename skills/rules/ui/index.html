@@ -75,13 +75,13 @@
     [hidden] { display: none !important; }
     .panel > *, label.field, .item > *, .row > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     .block { margin-top: 14px; }
-    #actions .item { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 10px; align-items: start; }
-    #actions .fields { grid-column: 2; grid-row: 1; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+    #actions .item { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+    #actions .fields { width: 100%; max-width: 640px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
     #actions .fields:empty { display: none; }
-    #actions .fields > label { flex: 1 1 140px; }
-    .fields > label.wide { flex: 2 1 280px; }
-    .fields > label.check { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 6px; min-height: var(--control-h); }
-    #actions .row { grid-column: 3; grid-row: 1; justify-self: end; gap: 6px; }
+    #actions .item > label.field { width: 100%; max-width: 640px; }
+    #actions .fields > label { width: 100%; }
+    #actions .fields > label.check { flex-direction: row; align-items: center; gap: 6px; min-height: var(--control-h); }
+    #actions .row { width: 100%; max-width: 640px; justify-content: flex-end; gap: 6px; }
     .item button { padding-inline: 9px; }
     .item input:not([type=checkbox]), .item select, .item textarea { width: 100%; }
     .mode label { display: flex; gap: 5px; align-items: center; }
@@ -91,9 +91,7 @@
       .rule-fields { grid-template-columns: 1fr 1fr 1.6fr; }
     }
     @media (max-width: 640px) {
-      #actions .item { grid-template-columns: minmax(0, 1fr); }
-      #actions .fields { grid-column: 1; grid-row: 2; }
-      #actions .row { grid-column: 1; grid-row: 3; justify-self: start; }
+      #actions .row { justify-content: flex-start; }
     }
   </style>
   <link rel="stylesheet" href="/controls.css" />
@@ -295,7 +293,7 @@
       const row = document.createElement('div');
       row.className = 'item';
       row.innerHTML = `
-        <select aria-label="步骤类型">${Object.entries(labels).map(([k, v]) => '<option value="' + k + '">' + v + '</option>').join('')}</select>
+        <label class="field"><span>动作</span><select aria-label="步骤类型">${Object.entries(labels).map(([k, v]) => '<option value="' + k + '">' + v + '</option>').join('')}</select></label>
         <div class="fields"></div>
         <div class="row"><button class="secondary" aria-label="上移步骤">↑</button><button class="secondary" aria-label="下移步骤">↓</button>
         <button class="secondary">移除</button></div>`;
@@ -312,7 +310,6 @@
         const input = (key, name, value, kind = 'text') => {
           const label = document.createElement('label');
           label.className = 'field';
-          if (['url', 'payload', 'via', 'headers', 'body'].includes(key)) label.classList.add('wide');
           if (kind === 'checkbox') label.classList.add('check');
           label.textContent = name;
           const control = document.createElement(kind === 'textarea' ? 'textarea' : 'input');
