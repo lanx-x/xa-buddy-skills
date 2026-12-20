@@ -41,7 +41,7 @@
       border-radius: 4px; padding: 16px; box-shadow: none;
     }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .rule-fields { display: grid; gap: 12px; }
+    .rule-fields { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
     #fRegex, #actions textarea { min-height: var(--control-h); padding-block: 6px; field-sizing: content; }
     label.field { display: flex; flex-direction: column; gap: 6px; }
     textarea { resize: vertical; min-height: 64px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
@@ -76,20 +76,17 @@
     .panel > *, label.field, .item > *, .row > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     .block { margin-top: 14px; }
     #actions .item { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
-    #actions .fields { width: 100%; max-width: 640px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    #actions .fields { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
     #actions .fields:empty { display: none; }
-    #actions .item > label.field { width: 100%; max-width: 640px; }
+    #actions .item > label.field { width: 100%; }
     #actions .fields > label { width: 100%; }
     #actions .fields > label.check { flex-direction: row; align-items: center; gap: 6px; min-height: var(--control-h); }
-    #actions .row { width: 100%; max-width: 640px; justify-content: flex-end; gap: 6px; }
+    #actions .row { width: 100%; justify-content: flex-end; gap: 6px; }
     .item button { padding-inline: 9px; }
     .item input:not([type=checkbox]), .item select, .item textarea { width: 100%; }
     .mode label { display: flex; gap: 5px; align-items: center; }
     .hint { color: var(--accent); }
     .card, .panel { min-width: 0; }
-    @media (min-width: 960px) {
-      .rule-fields { grid-template-columns: 1fr 1fr 1.6fr; }
-    }
     @media (max-width: 640px) {
       #actions .row { justify-content: flex-start; }
     }

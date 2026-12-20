@@ -1,7 +1,7 @@
 permissions = ["compose", "media_control", "set_volume", "play_media", "send_udp"]
 id = "rules"
 name = "规则与编排"
-version = "0.3.2"
+version = "0.3.3"
 min_server_version = "0.1.19"
 description = "按关键词或正则匹配语音，按有序步骤执行本地动作、调用其他技能或发送 HTTP 请求"
 icon = "icon.svg"
