@@ -23,7 +23,7 @@ jobs:
       assets: ${{ steps.plan.outputs.assets }}
       min_server_version: ${{ steps.plan.outputs.min_server_version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: plan
         env:
           SKILL: ${{ inputs.skill }}
@@ -41,7 +41,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         if: matrix.platform != 'any'
         with:
@@ -74,7 +74,7 @@ jobs:
         env:
           SKILL: ${{ needs.plan.outputs.skill }}
         run: python3 scripts/release.py build --skill "$SKILL" --platform "${{ matrix.platform }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ needs.plan.outputs.skill }}-${{ matrix.platform }}
           path: dist/*.zip
@@ -87,8 +87,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
