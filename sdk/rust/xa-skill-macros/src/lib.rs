@@ -52,6 +52,7 @@ fn expand(mut block: ItemImpl) -> syn::Result<Tokens> {
                         | "on_voice"
                         | "on_event"
                         | "on_media"
+                        | "on_audio_session"
                         | "on_cron"
                         | "on_config_change"
                         | "on_shutdown"
@@ -126,6 +127,8 @@ fn expand(mut block: ItemImpl) -> syn::Result<Tokens> {
                 args.push(quote!(host.executor()));
             } else if n == "MediaSession" && matches!(k, "on_voice" | "on_cron" | "on_event") {
                 args.push(quote!(reservation));
+            } else if n == "AudioSession" && k == "on_audio_session" {
+                args.push(quote!(session));
             } else if matches!(k, "on_voice" | "on_event" | "on_media" | "on_cron")
                 && !has_req
                 && n != "Executor"
@@ -180,6 +183,9 @@ fn expand(mut block: ItemImpl) -> syn::Result<Tokens> {
             }
             "on_media" => {
                 quote!(async fn media(&self,host:&#sdk::Host,req:#sdk::MediaEvent)->#sdk::Result<Option<#sdk::Action>>{Ok(#call)})
+            }
+            "on_audio_session" => {
+                quote!(async fn audio_session(&self,host:&#sdk::Host,session:#sdk::AudioSession)->#sdk::Result<()>{Ok(#call)})
             }
             "on_event" => {
                 quote!(async fn event(&self,host:&#sdk::Host,req:#sdk::Event,reservation:#sdk::MediaSession)->#sdk::Result<Vec<#sdk::Action>>{Ok(#call)})

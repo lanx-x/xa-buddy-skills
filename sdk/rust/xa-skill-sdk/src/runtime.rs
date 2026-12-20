@@ -27,6 +27,11 @@ pub trait Definition: Send + Sync + Sized + 'static {
     async fn background(&self, _: &Host) -> Result<()> {
         std::future::pending().await
     }
+    /// Handle a server-initiated bidirectional audio session (`GET /invoke/audio`).
+    /// Skills normally implement this through `#[on_audio_session]`.
+    async fn audio_session(&self, _: &Host, _: AudioSession) -> Result<()> {
+        bail!("skill does not implement #[on_audio_session]")
+    }
     fn triggers(&self, _: &Host) -> Result<Option<CoreDynamicTriggersRequest>> {
         Ok(None)
     }
@@ -164,6 +169,24 @@ async fn cron<H: Definition>(
     })
     .await
 }
+async fn audio_socket<H: Definition>(
+    State(app): Runtime<H>,
+    ws: axum::extract::ws::WebSocketUpgrade,
+) -> Response {
+    ws.on_upgrade(move |socket| async move {
+        let session = match AudioSession::accept(socket).await {
+            Ok(session) => session,
+            Err(err) => {
+                warn!(error = %err, "audio session handshake failed");
+                return;
+            }
+        };
+        if let Err(err) = app.skill.audio_session(&app.host, session).await {
+            warn!(error = %err, "skill audio session failed");
+        }
+    })
+}
+
 async fn reload<H: Definition>(State(app): Runtime<H>) -> Response {
     let result: Result<_> = async {
         app.skill.configure(&app.host).await?;
@@ -195,6 +218,7 @@ async fn application<H: Definition>(env: &SkillEnv) -> Result<(Router, Arc<App<H
         .route("/invoke/media", post(media::<H>))
         .route("/invoke/cron", post(cron::<H>))
         .route("/invoke/event", post(event::<H>))
+        .route("/invoke/audio", get(audio_socket::<H>))
         .route("/config/reload", post(reload::<H>))
         .with_state(app.clone());
     if api.has_routes() {

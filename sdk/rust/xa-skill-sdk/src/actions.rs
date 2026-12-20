@@ -14,9 +14,35 @@ impl Action {
     pub fn speak(text: impl Into<String>) -> Self {
         VoiceAction::Speak {
             text: text.into(),
+            voice: None,
             expect_reply: None,
         }
         .into()
+    }
+
+    /// Attach a native TTS voice id to a `speak` action. Fails during validation on
+    /// non-speak actions or empty voice ids.
+    pub fn with_voice(self, voice: impl Into<String>) -> Self {
+        let voice = voice.into();
+        Self(self.0.and_then(|mut action| {
+            match &mut action {
+                VoiceAction::Speak { voice: slot, .. } => {
+                    let trimmed = voice.trim();
+                    if trimmed.is_empty() {
+                        return Err("voice must not be empty");
+                    }
+                    *slot = Some(trimmed.to_string());
+                    Ok(action)
+                }
+                _ => Err("voice requires speak"),
+            }
+        }))
+    }
+
+    /// Request a bidirectional audio session with this skill. Only valid as the sole
+    /// action of a voice response and requires the `realtime_audio` permission.
+    pub fn open_audio_session() -> Self {
+        VoiceAction::OpenAudioSession {}.into()
     }
     pub fn play_audio(source: Audio) -> Self {
         VoiceAction::Audio {
@@ -101,6 +127,54 @@ mod tests {
         );
         let invalid = voice_result(Some(vec![Action::invoke_skill("", "x")]));
         assert!(invalid.is_err());
+    }
+
+    #[test]
+    fn speak_voice_builders_roundtrip() {
+        let response = voice_result(Some(vec![
+            Action::speak("你好").with_voice(" XiaoMi_M88 ").expect_reply(),
+        ]))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&response).unwrap(),
+            serde_json::json!({
+                "handled": true,
+                "actions": [{
+                    "type": "speak",
+                    "text": "你好",
+                    "voice": "XiaoMi_M88",
+                    "expect_reply": {}
+                }]
+            })
+        );
+        let plain = voice_result(Some(vec![Action::speak("你好")])).unwrap();
+        assert!(serde_json::to_value(&plain).unwrap()["actions"][0]
+            .get("voice")
+            .is_none());
+        assert!(voice_result(Some(vec![Action::pause().with_voice("XiaoMi_M88")])).is_err());
+        assert!(voice_result(Some(vec![Action::speak("你好").with_voice("  ")])).is_err());
+    }
+
+    #[test]
+    fn open_audio_session_builder_is_sole_voice_action() {
+        let response = voice_result(Some(vec![Action::open_audio_session()])).unwrap();
+        assert_eq!(
+            serde_json::to_value(&response).unwrap(),
+            serde_json::json!({
+                "handled": true,
+                "actions": [{"type": "open_audio_session"}]
+            })
+        );
+        assert!(voice_result(Some(vec![
+            Action::open_audio_session(),
+            Action::speak("hi"),
+        ]))
+        .is_err());
+        assert!(cron_result(Some((
+            "default".into(),
+            vec![Action::open_audio_session()]
+        )))
+        .is_err());
     }
 }
 
