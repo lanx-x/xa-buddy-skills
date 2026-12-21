@@ -6,7 +6,8 @@ members = [
     "skills/schedule",
     "skills/rules",
     "skills/llm",
-    "skills/xiaozhi",
+    "skills/seiyuu",
+    "skills/realtime-demo",
     "skills/music",
     "skills/radio",
     "skills/wol",
@@ -27,6 +28,7 @@ xa-skill-sdk = { path = "sdk/rust/xa-skill-sdk" }
 
 anyhow = "1.0"
 async-trait = "0.1"
+base64 = "0.22"
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
 opus-pure = "0.2.6"

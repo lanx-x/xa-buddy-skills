@@ -230,6 +230,10 @@ async fn shutdown_signal() {
 
 mod audio;
 pub use audio::AudioStore;
+mod audio_session;
+pub use audio_session::{
+    AudioPcmSpec, AudioSession, AudioSessionEvent, AudioSessionStart, AudioSessionWriter,
+};
 mod actions;
 mod capabilities;
 mod runtime;
@@ -248,11 +252,13 @@ pub use xa_skill_protocol::{
 
 pub mod prelude {
     pub use crate::{
-        xa_skill, Action, Audio, AudioStore, Config, ConfigStore, CoreDynamicTriggersRequest,
+        xa_skill, Action, Audio, AudioPcmSpec, AudioSession, AudioSessionEvent, AudioSessionStart,
+        AudioSessionWriter, AudioStore, Config, ConfigStore, CoreDynamicTriggersRequest,
         CoreSkillSummary, Cron, DataDir, Devices, Event, ExecutionResult, Executor, HttpClient,
         MediaEvent, MediaEventKind, MediaSession, Result, SkillTest, Skills, Triggers, UdpDatagram,
         Voice,
     };
+    pub use xa_skill_protocol::AudioDuplex;
     pub use axum::{
         extract::{Path, Query},
         Json,

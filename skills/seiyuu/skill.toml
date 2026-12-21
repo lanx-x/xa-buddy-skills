@@ -1,0 +1,16 @@
+permissions = ["realtime_audio"]
+id = "seiyuu"
+name = "百变声优"
+version = "0.1.0"
+min_server_version = "0.2.0"
+description = "配置多个语音角色，以「我找XX」开始与对应角色语音对话，以「安静」结束对话。安装「音箱助手」后才可以连续免唤醒对话。"
+icon = "icon.svg"
+entrypoint = "bin/xa-skill-seiyuu"
+ui_dir = "ui"
+
+[triggers]
+priority = 70
+keywords = []
+regex = []
+events = []
+wake_words = []

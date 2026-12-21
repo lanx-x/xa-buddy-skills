@@ -1,0 +1,16 @@
+permissions = ["realtime_audio"]
+id = "realtime-demo"
+name = "全双工演示"
+version = "0.1.0"
+min_server_version = "0.2.0"
+description = "本地回环演示全双工实时音频：边播放边采集，说话即可打断当前回放. 需要退出请点击面板按钮"
+icon = "icon.svg"
+entrypoint = "bin/xa-skill-realtime-demo"
+ui_dir = "ui"
+
+[triggers]
+priority = 80
+keywords = ["开始实时对话"]
+regex = []
+events = []
+wake_words = []

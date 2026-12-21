@@ -38,6 +38,21 @@ impl Sample {
         Some(Action::play_media(Audio::file("next.mp3")))
     }
 
+    #[on_audio_session]
+    async fn audio(&self, mut session: AudioSession) -> Result<()> {
+        while let Some(event) = session.recv().await {
+            match event {
+                AudioSessionEvent::Pcm(pcm) => {
+                    session.send_pcm(pcm).await?;
+                    session.output_done().await?;
+                }
+                AudioSessionEvent::Control(_) => {}
+                AudioSessionEvent::Closed => break,
+            }
+        }
+        Ok(())
+    }
+
     #[on_cron("first")]
     fn first(&self) -> Result<()> {
         Ok(())

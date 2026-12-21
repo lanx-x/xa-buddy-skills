@@ -42,6 +42,7 @@ Rust 技能统一在 `src/main.rs` 的固有 `impl` 上使用 `#[xa_skill]`。SD
 | `#[on_voice]` | `Voice` | `Option<Vec<Action>>`，语音请求 |
 | `#[on_event]` | `Event` | `Vec<Action>`，目标为事件音箱 |
 | `#[on_media]` | `MediaEvent` | `Option<Action>`，仅允许一个媒体播放动作，失去焦点时只允许 `None` |
+| `#[on_audio_session]` | `AudioSession` | `()` 或 `Result<()>`；服务端连接 `/invoke/audio` 后处理双向音频会话 |
 | `#[on_cron("id")]` | 可选 `Cron` | `()` 或 `Option<(String, Vec<Action>)>`，按清单中的 ID 分发，时间由 server 管理 |
 | `#[get("/path")]` 等 | Axum 提取器、SDK 能力 | 业务自行定义，挂载在 `/api` 下，支持 GET、POST、PUT、PATCH、DELETE |
 | `#[audio("/{id}")]` | Axum 提取器 | 业务提供私有流，挂载在 `/audio` 下 |
@@ -52,6 +53,8 @@ Rust 技能统一在 `src/main.rs` 的固有 `impl` 上使用 `#[xa_skill]`。SD
 
 - 语音返回 `None` 表示未接管，`Some(vec![])` 表示静默处理，`Some(vec![...])` 表示按顺序执行。SDK 负责生成 `handled` 和 `actions`。语音、事件和定时回调可接收 `MediaSession` 获取服务端预留的媒体编号。
 - `.expect_reply()` 和 `.expect_reply_for(duration)` 仅适用于语音的最后一个 `speak` 或 `play_audio`。省略时结束会话，默认等待 10 秒。SDK 校验回复，server 管理播报、开麦和超时。
+- `Action::speak(text).with_voice(voice)` 为单次原生 TTS 播报指定音色；目标音箱支持 `speaker_caps.native_tts.per_request_voice` 时生效，否则由服务端/音箱回退默认音色。`Action::open_audio_session()` 作为语音响应唯一动作请求双向音频会话，需要 `realtime_audio` 权限。
+- 实现 `#[on_audio_session] async fn audio(&self, mut session: AudioSession) -> Result<()>` 即可接入 `GET /invoke/audio` WebSocket。`session.start()` 包含 `session_id`、`device_id`、`duplex` 与输入/输出格式；`session.recv()` 返回 `AudioSessionEvent::Pcm`（16 kHz 单声道 S16_LE 上行）、`Control` 或 `Closed`。通过 `send_pcm`、`configure_output`、`output_done`、`cancel_output`、`end` 下发音频与控制消息；`session.writer()` 可克隆后用于全双工并发下行。
 - `Executor` 用于自定义 API 和后台任务。一次 `execute(device_id, Vec<Action>)` 对应一次 `POST /actions`。整组先校验，执行遇错停止，已执行的动作不回滚。需要 `proactive` 和各动作权限，遵守勿扰。
 - `Config<T>` 是读取时的配置快照。业务在 `#[on_config_change]` 中校验、构造新状态，全部成功再替换。配置读写用 `ConfigStore`，写入由 SDK 串行化并原子替换。动态触发词用 `Triggers::update`，设备列表用 `Devices::list`。外部 HTTP 请求可使用 `HttpClient`，它不携带内部凭据。
 - `Audio::file`、`Audio::url`、`Audio::stream(id)` 和 `Audio::pcm_stream(id, sample_rate, channels, format)` 对应协议来源。需要 SDK 临时托管时注入 `AudioStore`，使用 `bytes`、`stream`、`stream_pcm` 或 `upstream` 取得私有来源；`stream_pcm` 提供 `S16_LE` 原始 PCM（采样率 8/12/16/24/48 kHz，单声道或双声道），由服务端按元数据直推音箱。托管 ID 以 `sdk_` 开头，310 秒后回收，最多 256 项、缓存字节合计 128 MiB。一次性流的 HEAD 不消耗正文。长媒体需要持续支持重读时使用自己的私有流路由。
@@ -62,7 +65,7 @@ Rust 技能统一在 `src/main.rs` 的固有 `impl` 上使用 `#[xa_skill]`。SD
 
 | 技能 | 回调与主动操作 |
 | --- | --- |
-| [规则与编排](../skills/rules/src/main.rs) | `#[triggers]` 发布启用的规则。按顺序匹配并返回有序步骤，步骤可使用内置动作、`invoke_skill` 和 `http_request`；HTTP 响应由服务端解析，不能追问或调用技能。 |
+| [组合技](../skills/rules/src/main.rs) | `#[triggers]` 发布启用的规则。按顺序匹配并返回有序步骤，步骤可使用内置动作、`invoke_skill` 和 `http_request`；HTTP 响应由服务端解析，不能追问或调用技能。 |
 | [音乐库](../skills/music/src/main.rs) | 语音使用预留的 `MediaSession`，面板播放使用 `Executor` 返回的编号。按设备和编号处理切歌、断点恢复与焦点丢失。 |
 | [电台](../skills/radio/src/main.rs) | 通过动态触发词匹配收藏。恢复时重新获取直播地址，自定义流使用 `#[audio]`。 |
 | [大模型对话](../skills/llm/src/main.rs) | 对话续接用 `expect_reply_for`，默认 10 秒。面板指定音箱播报时才调用 `Executor`。 |

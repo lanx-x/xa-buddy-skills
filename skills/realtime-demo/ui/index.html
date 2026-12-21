@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>全双工演示 - xa-buddy</title>
+  <script>
+    // Resolve the theme before any panel content can paint.
+    (() => {
+      let theme;
+      try { theme = window.parent.document.documentElement.dataset.theme; } catch {}
+      if (theme !== 'light' && theme !== 'dark') {
+        try { theme = localStorage.getItem('xa-theme'); } catch {}
+      }
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #f5f6f7; --card: #ffffff; --border: #dce0e5; --text: #414b55; --muted: #657381;
+      --accent: #057feb; --ok: #10b981; --danger: #f43f5e; --subtle: #f5f6f7;
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #111519; --card: #1b2127; --border: #2b343d; --text: #f0f3f5; --muted: #94a3b8;
+      --accent: #8dbfff; --ok: #34d399; --danger: #fb7185; --subtle: #20272e;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); }
+    body {
+      padding: 16px clamp(8px, 3%, 20px);
+      font-family: Verdana, Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+      font-size: 13px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .panel { display: flex; flex-direction: column; gap: 16px; }
+    .panel-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .panel-header > * { min-width: 0; max-width: 100%; }
+    .panel-header h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; color: var(--text); }
+    .panel-header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 16px; }
+    h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--text); }
+    .guide { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .guide li { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .guide-num {
+      flex: 0 0 auto; width: 20px; height: 20px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 999px; background: rgba(5, 127, 235, 0.12); color: var(--accent);
+      font-size: 11px; font-weight: 700; line-height: 1;
+    }
+    html[data-theme="dark"] .guide-num { background: rgba(141, 191, 255, 0.16); }
+    .guide strong { color: var(--text); font-weight: 600; }
+    .status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .state { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+    .dot { width: 9px; height: 9px; border-radius: 999px; background: var(--muted); }
+    .dot.active { background: var(--ok); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16); }
+    .desc { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .session-list { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .session-list li {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      padding: 8px 10px; border-radius: 4px; background: var(--subtle);
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; background: rgba(5, 127, 235, 0.12); color: var(--accent);
+    }
+    .status { color: var(--ok); font-size: 12px; font-weight: 500; line-height: 18px; min-height: 18px; }
+    .status.err { color: var(--danger); }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+  <link rel="stylesheet" href="/controls.css" />
+  <script src="/panel-dialog.js"></script>
+</head>
+<body>
+  <main class="panel">
+    <header class="panel-header">
+      <div>
+        <h2>全双工演示</h2>
+        <p>本地回环演示边播放边采集和语音打断，不需要 API Key。</p>
+      </div>
+      <span id="duplexHint" class="badge" hidden>全双工</span>
+    </header>
+
+    <section class="card">
+      <h3>使用方式</h3>
+      <ol class="guide">
+        <li><span class="guide-num">1</span><span>在技能权限中授予 <strong>双向音频会话（realtime_audio）</strong>。</span></li>
+        <li><span class="guide-num">2</span><span>对音箱说 <strong>小爱同学，开始实时对话</strong> 开始会话。</span></li>
+        <li><span class="guide-num">3</span><span>开始后直接说一段话，停顿后音箱会回放你的语音；回放期间再次开口说话可体验全双工打断，半双工模式会等待回放结束。</span></li>
+        <li><span class="guide-num">4</span><span>点击面板中的 <strong>停止演示</strong> 按钮结束当前会话。</span></li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <div class="status-row">
+        <div class="state"><span id="dot" class="dot"></span><span id="stateText">当前没有运行中的演示</span></div>
+      </div>
+      <p class="desc">说一句「开始实时对话」开始；开始后直接说话，停顿后音箱会回放你的语音。全双工下回放时再次说话可立即打断，半双工回退下需要等回放结束。</p>
+      <ul id="sessions" class="session-list" hidden></ul>
+      <div class="xa-actions" style="margin-top: 14px;">
+        <button id="stopBtn" type="button" class="danger" disabled>停止演示</button>
+        <span id="status" class="status"></span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API = '/skills/realtime-demo/api';
+    const $ = (id) => document.getElementById(id);
+    let polling = false;
+    let stopping = false;
+    let lastActive = false;
+    let justStopped = false;
+
+    function show(text, error) {
+      const status = $('status');
+      status.textContent = text;
+      status.className = 'status' + (error ? ' err' : '');
+      if (window.parent !== window && text) {
+        window.parent.postMessage({ type: 'xa:toast', level: error ? 'error' : 'success', message: text }, '*');
+      }
+    }
+
+    function render(data) {
+      const sessions = Array.isArray(data?.sessions) ? data.sessions : [];
+      const active = sessions.length > 0;
+      const wasActive = lastActive;
+      if (active) {
+        justStopped = false;
+        if (!wasActive && !stopping) show('', false);
+      } else if (lastActive && !active) {
+        justStopped = true;
+      }
+      lastActive = active;
+      $('dot').classList.toggle('active', active);
+      $('stateText').textContent = active
+        ? `演示进行中（${sessions.length} 个会话）`
+        : stopping ? '正在停止演示…' : justStopped ? '已停止' : '当前没有运行中的演示';
+      $('stopBtn').disabled = !active || stopping;
+      const duplexHint = $('duplexHint');
+      duplexHint.hidden = !active;
+      if (active) {
+        duplexHint.textContent = sessions.some((s) => s.duplex === 'full') ? '全双工' : '半双工回退';
+      }
+      const list = $('sessions');
+      list.hidden = !active;
+      list.replaceChildren(...sessions.map((s) => {
+        const li = document.createElement('li');
+        const session = document.createElement('span');
+        session.textContent = `session=${s.session_id || '-'} device=${s.device_id || '-'}`;
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = s.duplex === 'full' ? 'duplex=full' : 'duplex=half';
+        li.append(session, badge);
+        return li;
+      }));
+    }
+
+    async function fetchStatus() {
+      const res = await fetch(`${API}/status`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    }
+
+    async function refresh() {
+      if (polling) return;
+      polling = true;
+      try {
+        render(await fetchStatus());
+      } catch {
+        // Keep last state; the panel may be temporarily detached from the skill process.
+      } finally {
+        polling = false;
+      }
+    }
+
+    $('stopBtn').addEventListener('click', async () => {
+      if (!lastActive || stopping) return;
+      stopping = true;
+      let settled = false;
+      $('stopBtn').disabled = true;
+      $('stateText').textContent = '正在停止演示…';
+      show('正在停止演示…', false);
+      try {
+        const res = await fetch(`${API}/stop`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        // Wait for the session handler to finish and disappear from status.
+        const deadline = Date.now() + 5000;
+        while (Date.now() < deadline) {
+          const status = await fetchStatus().catch(() => null);
+          if (status && !status.active) {
+            stopping = false;
+            render(status);
+            settled = true;
+            show('已停止', false);
+            break;
+          }
+          if (status) render(status);
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        stopping = false;
+        if (!settled) {
+          show('已发送停止请求，等待会话结束', false);
+        }
+      } catch (err) {
+        stopping = false;
+        $('stateText').textContent = lastActive ? '演示进行中' : '当前没有运行中的演示';
+        show(`停止失败：${err instanceof Error ? err.message : err}`, true);
+      } finally {
+        stopping = false;
+        if (!settled) await refresh();
+      }
+    });
+
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'xa:context' && ['light', 'dark'].includes(e.data.theme)) {
+        document.documentElement.dataset.theme = e.data.theme;
+        document.documentElement.style.colorScheme = e.data.theme;
+      }
+    });
+
+    refresh();
+    setInterval(refresh, 1500);
+  </script>
+</body>
+</html>
