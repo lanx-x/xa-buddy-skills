@@ -25,7 +25,7 @@
       --accent: #057feb; --ok: #10b981; --danger: #e11d48; --subtle: #f5f6f7;
       --provider-xiaozhi: #057feb; --provider-xiaozhi-bg: rgba(5, 127, 235, 0.13);
       --provider-doubao: #d4621a; --provider-doubao-bg: rgba(212, 98, 26, 0.14);
-      --provider-combo: #0f8f6a; --provider-combo-bg: rgba(15, 143, 106, 0.14);
+      --provider-cascade: #0f8f6a; --provider-cascade-bg: rgba(15, 143, 106, 0.14);
       --provider-realtime: #7657e8; --provider-realtime-bg: rgba(118, 87, 232, 0.14);
     }
     html[data-theme="dark"] {
@@ -34,7 +34,7 @@
       --accent: #8dbfff; --ok: #34d399; --danger: #fb7185; --subtle: #20272e;
       --provider-xiaozhi: #8dbfff; --provider-xiaozhi-bg: rgba(141, 191, 255, 0.18);
       --provider-doubao: #ffb37a; --provider-doubao-bg: rgba(255, 179, 122, 0.18);
-      --provider-combo: #6ee7b7; --provider-combo-bg: rgba(110, 231, 183, 0.18);
+      --provider-cascade: #6ee7b7; --provider-cascade-bg: rgba(110, 231, 183, 0.18);
       --provider-realtime: #c4b5fd; --provider-realtime-bg: rgba(196, 181, 253, 0.2);
     }
     * { box-sizing: border-box; }
@@ -86,16 +86,16 @@
     }
     .provider-xiaozhi { --provider-color: var(--provider-xiaozhi); --provider-bg: var(--provider-xiaozhi-bg); }
     .provider-doubao { --provider-color: var(--provider-doubao); --provider-bg: var(--provider-doubao-bg); }
-    .provider-combo { --provider-color: var(--provider-combo); --provider-bg: var(--provider-combo-bg); }
+    .provider-cascade { --provider-color: var(--provider-cascade); --provider-bg: var(--provider-cascade-bg); }
     .provider-openai_realtime, .provider-qwen_realtime { --provider-color: var(--provider-realtime); --provider-bg: var(--provider-realtime-bg); }
-    .combo-steps { display: flex; flex-direction: column; gap: 12px; }
-    .combo-step {
+    .cascade-steps { display: flex; flex-direction: column; gap: 12px; }
+    .cascade-step {
       display: flex; flex-direction: column; gap: 10px;
       padding: 12px; border: 1px solid var(--border); border-radius: 6px;
       background: var(--subtle); min-width: 0;
     }
-    .combo-step-head { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 13px; font-weight: 600; }
-    .combo-step-head .guide-num { margin-top: 0; }
+    .cascade-step-head { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 13px; font-weight: 600; }
+    .cascade-step-head .guide-num { margin-top: 0; }
     .test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .test-row button { width: auto; flex: 0 0 auto; }
     .test-row .status { flex: 1; min-width: 0; min-height: 0; }
@@ -246,7 +246,7 @@
           <option value="doubao">豆包 Realtime</option>
           <option value="openai_realtime">OpenAI Realtime</option>
           <option value="qwen_realtime">通义千问 Realtime</option>
-          <option value="combo">级联模式</option>
+          <option value="cascade">级联模式</option>
         </select>
       </div>
     </section>
@@ -257,7 +257,7 @@
         <span id="sessionDot" class="badge">空闲</span>
       </div>
       <p class="desc" id="sessionSummary">当前没有运行中的语音会话。</p>
-      <p class="desc">对话中可直接说“退出对话”“结束对话”“停止对话”“关闭对话”，或单独说“小爱同学”“退出”“再见”结束实时会话；也可以点击下方按钮停止。</p>
+      <p class="desc">对话中可以「安静」结束对话（也兼容“退出对话”“退出”“再见”等）；也可以点击下方按钮停止。</p>
       <ul id="sessionList" class="session-list" hidden></ul>
       <div class="role-actions">
         <button type="button" id="stopSessionsBtn" class="secondary danger" disabled>停止当前会话</button>
@@ -269,7 +269,7 @@
       <ol class="guide" data-provider-guide="xiaozhi">
         <li><span class="guide-num">1</span><span><strong>配置服务：</strong>按需选择官方或自定义 OTA 地址。</span></li>
         <li><span class="guide-num">2</span><span><strong>添加角色：</strong>新增角色，选择 Provider「小智」，填写角色名称和触发词（如“我找小智”）并保存。</span></li>
-        <li><span class="guide-num">3</span><span><strong>绑定设备：</strong>点击验证码复制，登录 <a href="https://xiaozhi.me/console/" target="_blank" rel="noreferrer">小智控制台</a> 添加设备并输入验证码，绑定后即可说触发词开始对话。连续对话期间说“退出对话”等可退出。</span></li>
+        <li><span class="guide-num">3</span><span><strong>绑定设备：</strong>点击验证码复制，登录 <a href="https://xiaozhi.me/console/" target="_blank" rel="noreferrer">小智控制台</a> 添加设备并输入验证码，绑定后即可说触发词开始对话，以「安静」结束对话。</span></li>
       </ol>
       <ol class="guide" data-provider-guide="doubao" hidden>
         <li><span class="guide-num">1</span><span><strong>配置服务：</strong>在<a href="https://console.volcengine.com/speech/new/setting/apikeys?projectName=default" target="_blank" rel="noreferrer">豆包语音 - API Key管理</a>创建API Key。</span></li>
@@ -278,23 +278,23 @@
               href="https://console.volcengine.com/speech/new/setting/activate?projectName=default"
               target="_blank" ref="noreferrer">豆包语音 - 服务管理</a>中, 找到并开通<strong>场景化模型 → 端到端实时语音</strong>；不需要开通“实时音视频通话”。如果提示 403 / resource not granted，通常是该服务尚未开通或未授权给当前 API Key 所属项目。</span></li>
         <li><span class="guide-num">3</span><span><strong>添加角色：</strong>新增角色，选择 Provider「豆包 Realtime」，填写角色名称、触发词、音色与人设；音色可参考<a href="https://docs.volcengine.com/docs/doubao-voice/tone-list-3?lang=zh#fb89ea33" target="_blank" rel="noreferrer">音色列表</a>或自定义。音箱需为支持双向音频会话的音箱助手模式。</span></li>
-        <li><span class="guide-num">4</span><span><strong>开始对话：</strong>先说触发词打开会话，之后直接说话；模型通过麦克风音频实时回复，全双工下可随时打断。说“退出对话”“结束对话”“停止对话”“关闭对话”，或单独说“小爱同学”“退出”“再见”即可结束会话；也可以在面板“当前会话”中点击停止，或静默等待超时自动结束。</span></li>
+        <li><span class="guide-num">4</span><span><strong>开始对话：</strong>先说触发词打开会话，之后直接说话；模型通过麦克风音频实时回复，支持选择轮流对话或自由对话。以「安静」结束对话；也可以在面板“当前会话”中点击停止，或静默等待超时自动结束。</span></li>
       </ol>
-      <ol class="guide" data-provider-guide="combo" hidden>
+      <ol class="guide" data-provider-guide="cascade" hidden>
         <li><span class="guide-num">1</span><span><strong>配置服务：</strong>在“级联模式”设置中分别填写 LLM（OpenAI 兼容接口地址与 API Key，接口格式见<a href="https://platform.openai.com/docs/api-reference/chat" target="_blank" rel="noreferrer">Chat Completions 文档</a>，API Key 可在<a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">OpenAI 平台</a>获取）和 TTS（协议、接口地址、API Key、资源 ID 或 TTS 模型；豆包 TTS 的 API Key 可在<a href="https://console.volcengine.com/speech/new/setting/apikeys?projectName=default" target="_blank" rel="noreferrer">豆包语音 API Key 控制台</a>获取，参数见<a href="https://docs.volcengine.com/docs/6561/1598757" target="_blank" rel="noreferrer">豆包 TTS 文档</a>）。</span></li>
         <li><span class="guide-num">2</span><span><strong>开通服务：</strong>如果 TTS 选择豆包流式 TTS，还需在火山引擎语音控制台开通 <strong>语音合成 3.0 / 2.0</strong>；它与豆包 Realtime 所需的“端到端实时语音”是两个独立服务。</span></li>
         <li><span class="guide-num">3</span><span><strong>添加角色：</strong>新增角色，选择 Provider「级联模式」，填写角色名称、触发词和人设；点击“获取模型列表”选择 LLM 模型，并选择 TTS 音色，保存即可。</span></li>
-        <li><span class="guide-num">4</span><span><strong>开始对话：</strong>服务端识别文本后由 LLM 流式生成回复，再分句送入 TTS 实时播放。属于半双工轮次对话，云端模式也可用，不支持播放中打断。连续对话期间说“退出对话”“结束对话”“停止对话”，或单独说“退出”“再见”“不聊了”等即可退出；面板停止按钮也可结束当前会话。</span></li>
+        <li><span class="guide-num">4</span><span><strong>开始对话：</strong>服务端识别文本后由 LLM 流式生成回复，再分句送入 TTS 实时播放。仅支持轮流对话，云端模式也可用。连续对话期间以「安静」结束对话；面板停止按钮也可结束当前会话。</span></li>
       </ol>
       <ol class="guide" data-provider-guide="openai_realtime" hidden>
         <li><span class="guide-num">1</span><span><strong>配置服务：</strong>填写 OpenAI Realtime WebSocket 地址和 API Key。API Key 可在<a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">OpenAI 平台</a>获取</span></li>
         <li><span class="guide-num">2</span><span><strong>添加角色：</strong>新增角色，选择 Provider「OpenAI Realtime」，填写角色名称、触发词和人设；点击“获取模型列表”后选择模型，音色可从下拉选择或自定义，保存即可。不同模型支持的音色集合不同，若提示音色不支持请改选其他音色。</span></li>
-        <li><span class="guide-num">3</span><span><strong>开始对话：</strong>先说触发词打开会话，之后直接说话；接口直接传输麦克风与模型音频，支持全双工打断。说“退出对话”“结束对话”“停止对话”“关闭对话”，或单独说“小爱同学”“退出”“再见”即可结束会话；也可以在面板“当前会话”中点击停止，或静默等待超时自动结束。</span></li>
+        <li><span class="guide-num">3</span><span><strong>开始对话：</strong>先说触发词打开会话，之后直接说话；接口直接传输麦克风与模型音频，支持选择轮流对话或自由对话。以「安静」结束对话；也可以在面板“当前会话”中点击停止，或静默等待超时自动结束。</span></li>
       </ol>
       <ol class="guide" data-provider-guide="qwen_realtime" hidden>
         <li><span class="guide-num">1</span><span><strong>配置服务：</strong>在<a href="https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key" target="_blank" rel="noreferrer">阿里云百炼控制台</a>创建 API-KEY</span></li>
         <li><span class="guide-num">2</span><span><strong>添加角色：</strong>新增角色，选择 Provider「通义千问 Realtime」，填写角色名称、触发词和人设；点击“获取模型列表”后选择模型（例如 qwen-audio-3.1-realtime-plus / flash），音色可参考<a href="https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list" target="_blank" rel="noreferrer">Qwen 音色列表</a>或自定义，保存即可。不同模型支持的音色集合不同，若提示音色不支持请改选其他音色。</span></li>
-        <li><span class="guide-num">3</span><span><strong>开始对话：</strong>先说触发词打开会话，之后直接说话；接口直接传输麦克风与模型音频，支持全双工打断。说“退出对话”“结束对话”“停止对话”“关闭对话”，或单独说“小爱同学”“退出”“再见”即可结束会话；也可以在面板“当前会话”中点击停止，或静默等待超时自动结束。</span></li>
+        <li><span class="guide-num">3</span><span><strong>开始对话：</strong>先说触发词打开会话，之后直接说话；接口直接传输麦克风与模型音频，支持选择轮流对话或自由对话。以「安静」结束对话；也可以在面板“当前会话”中点击停止，或静默等待超时自动结束。</span></li>
       </ol>
     </section>
 
@@ -346,62 +346,62 @@
       </div>
     </section>
 
-    <section class="card" data-provider-settings="combo" hidden>
+    <section class="card" data-provider-settings="cascade" hidden>
       <h3>级联模式设置</h3>
-      <div class="combo-steps">
-        <div class="combo-step">
-          <div class="combo-step-head"><span class="guide-num">1</span><span>配置 LLM（文本对话）</span></div>
+      <div class="cascade-steps">
+        <div class="cascade-step">
+          <div class="cascade-step-head"><span class="guide-num">1</span><span>配置 LLM（文本对话）</span></div>
           <div class="field-stack">
             <div class="field">
-              <label for="comboLlmBaseUrl">LLM 服务地址</label>
-              <input id="comboLlmBaseUrl" type="url" placeholder="https://api.deepseek.com" />
+              <label for="cascadeLlmBaseUrl">LLM 服务地址</label>
+              <input id="cascadeLlmBaseUrl" type="url" placeholder="https://api.deepseek.com" />
             </div>
             <div class="field">
-              <label for="comboLlmApiKey">LLM API Key</label>
-              <input id="comboLlmApiKey" type="password" autocomplete="new-password" placeholder="输入 API Key" />
+              <label for="cascadeLlmApiKey">LLM API Key</label>
+              <input id="cascadeLlmApiKey" type="password" autocomplete="new-password" placeholder="输入 API Key" />
             </div>
             <div class="test-row">
-              <button type="button" class="secondary" id="comboLlmTestBtn">测试 LLM</button>
-              <span class="status" id="comboLlmTestStatus"></span>
+              <button type="button" class="secondary" id="cascadeLlmTestBtn">测试 LLM</button>
+              <span class="status" id="cascadeLlmTestStatus"></span>
             </div>
           </div>
         </div>
-        <div class="combo-step">
-          <div class="combo-step-head"><span class="guide-num">2</span><span>配置 TTS（语音合成）</span></div>
+        <div class="cascade-step">
+          <div class="cascade-step-head"><span class="guide-num">2</span><span>配置 TTS（语音合成）</span></div>
           <div class="field-stack">
             <div class="field">
-              <label for="comboTtsProtocol">TTS 协议</label>
-              <select id="comboTtsProtocol">
+              <label for="cascadeTtsProtocol">TTS 协议</label>
+              <select id="cascadeTtsProtocol">
                 <option value="doubao">豆包流式 TTS</option>
                 <option value="open_ai">OpenAI 兼容 /audio/speech</option>
               </select>
             </div>
             <div class="field">
-              <label for="comboTtsUrlMode">TTS 接口地址</label>
-              <select id="comboTtsUrlMode">
+              <label for="cascadeTtsUrlMode">TTS 接口地址</label>
+              <select id="cascadeTtsUrlMode">
                 <option value="official">官方</option>
                 <option value="custom">自定义</option>
               </select>
             </div>
             <div class="field">
-              <label for="comboTtsUrl">服务地址</label>
-              <input id="comboTtsUrl" type="url" placeholder="https://openspeech.bytedance.com/api/v3/tts/unidirectional" />
+              <label for="cascadeTtsUrl">服务地址</label>
+              <input id="cascadeTtsUrl" type="url" placeholder="https://openspeech.bytedance.com/api/v3/tts/unidirectional" />
             </div>
-            <div class="field" id="comboTtsResourceField">
-              <label for="comboTtsResourceId">豆包 TTS 资源 ID</label>
-              <input id="comboTtsResourceId" type="text" placeholder="seed-tts-2.0" />
+            <div class="field" id="cascadeTtsResourceField">
+              <label for="cascadeTtsResourceId">豆包 TTS 资源 ID</label>
+              <input id="cascadeTtsResourceId" type="text" placeholder="seed-tts-2.0" />
             </div>
-            <div class="field" id="comboTtsModelField" hidden>
-              <label for="comboTtsModel">OpenAI 兼容 TTS 模型</label>
-              <input id="comboTtsModel" type="text" placeholder="gpt-4o-mini-tts" />
+            <div class="field" id="cascadeTtsModelField" hidden>
+              <label for="cascadeTtsModel">OpenAI 兼容 TTS 模型</label>
+              <input id="cascadeTtsModel" type="text" placeholder="gpt-4o-mini-tts" />
             </div>
             <div class="field">
-              <label for="comboTtsApiKey">TTS API Key</label>
-              <input id="comboTtsApiKey" type="password" autocomplete="new-password" placeholder="输入 API Key" />
+              <label for="cascadeTtsApiKey">TTS API Key</label>
+              <input id="cascadeTtsApiKey" type="password" autocomplete="new-password" placeholder="输入 API Key" />
             </div>
             <div class="test-row">
-              <button type="button" class="secondary" id="comboTtsTestBtn">测试 TTS</button>
-              <span class="status" id="comboTtsTestStatus"></span>
+              <button type="button" class="secondary" id="cascadeTtsTestBtn">测试 TTS</button>
+              <span class="status" id="cascadeTtsTestStatus"></span>
             </div>
           </div>
         </div>
@@ -477,8 +477,8 @@
     const API = '/skills/seiyuu/api';
     const OFFICIAL_OTA_URL = 'https://api.tenclass.net/xiaozhi/ota/';
     const DEFAULT_DOUBAO_WS_URL = 'wss://openspeech.bytedance.com/api/v3/duplex/realtime/dialogue';
-    const DEFAULT_COMBO_LLM_URL = 'https://api.deepseek.com';
-    const COMBO_TTS_DEFAULTS = {
+    const DEFAULT_CASCADE_LLM_URL = 'https://api.deepseek.com';
+    const CASCADE_TTS_DEFAULTS = {
       doubao: {
         url: 'https://openspeech.bytedance.com/api/v3/tts/unidirectional',
         resource_id: 'seed-tts-2.0',
@@ -506,14 +506,14 @@
           ws_url: DEFAULT_DOUBAO_WS_URL,
           api_key: '',
         },
-        combo: {
-          llm: { base_url: DEFAULT_COMBO_LLM_URL, api_key: '' },
+        cascade: {
+          llm: { base_url: DEFAULT_CASCADE_LLM_URL, api_key: '' },
           tts: {
             protocol: 'doubao',
-            url: COMBO_TTS_DEFAULTS.doubao.url,
+            url: CASCADE_TTS_DEFAULTS.doubao.url,
             api_key: '',
-            resource_id: COMBO_TTS_DEFAULTS.doubao.resource_id,
-            model: COMBO_TTS_DEFAULTS.doubao.model,
+            resource_id: CASCADE_TTS_DEFAULTS.doubao.resource_id,
+            model: CASCADE_TTS_DEFAULTS.doubao.model,
           },
         },
         openai_realtime: {
@@ -527,8 +527,8 @@
       },
       providerFlags: {
         doubao: false,
-        combo_llm: false,
-        combo_tts: false,
+        cascade_llm: false,
+        cascade_tts: false,
         openai_realtime: false,
         qwen_realtime: false,
       },
@@ -543,7 +543,7 @@
     const expandedProfiles = new Set();
     let voiceCatalogs = {
       doubao: [],
-      combo: { doubao: [], open_ai: [] },
+      cascade: { doubao: [], open_ai: [] },
       openai_realtime: [],
       qwen_realtime: [],
     };
@@ -551,10 +551,21 @@
 
     function providerLabel(provider) {
       if (provider === 'doubao') return '豆包 Realtime';
-      if (provider === 'combo') return '级联模式';
+      if (provider === 'cascade') return '级联模式';
       if (provider === 'openai_realtime') return 'OpenAI Realtime';
       if (provider === 'qwen_realtime') return '通义千问 Realtime';
       return '小智';
+    }
+
+    function supportsFullDuplex(provider) {
+      return provider === 'doubao'
+        || provider === 'openai_realtime'
+        || provider === 'qwen_realtime';
+    }
+
+    function normalizedDuplexMode(provider, mode) {
+      if (!supportsFullDuplex(provider)) return 'half';
+      return mode === 'full' ? 'full' : 'half';
     }
 
     function applyProviderSelection() {
@@ -564,7 +575,7 @@
         guide.classList.remove(
           'provider-xiaozhi',
           'provider-doubao',
-          'provider-combo',
+          'provider-cascade',
           'provider-openai_realtime',
           'provider-qwen_realtime',
         );
@@ -677,6 +688,21 @@
               <button type="button" data-remove-trigger="${triggerIndex}" data-index="${index}" title="移除触发词" aria-label="移除触发词">×</button>
             </span>`).join('')
         : '';
+      const duplexMode = normalizedDuplexMode(profile.provider, profile.duplex_mode);
+      const duplexField = supportsFullDuplex(profile.provider)
+        ? `<div class="field">
+              <label>对话模式</label>
+              <select data-field="duplex_mode" data-index="${index}">
+                <option value="half" ${duplexMode === 'half' ? 'selected' : ''}>轮流对话（说完再收音，防回声）</option>
+                <option value="full" ${duplexMode === 'full' ? 'selected' : ''}>自由对话（可随时插话打断）</option>
+              </select>
+            </div>`
+        : `<div class="field">
+              <label>对话模式</label>
+              <select disabled title="当前服务仅支持轮流对话">
+                <option value="half" selected>轮流对话（当前服务仅支持轮流对话）</option>
+              </select>
+            </div>`;
       return `
         <article class="profile-card provider-${esc(profile.provider)} ${expanded ? 'expanded' : ''}" data-profile-index="${index}">
           <button type="button" class="profile-summary" data-toggle-profile="${index}" aria-expanded="${expanded}">
@@ -692,7 +718,7 @@
                 <option value="doubao" ${profile.provider === 'doubao' ? 'selected' : ''}>豆包 Realtime</option>
                 <option value="openai_realtime" ${profile.provider === 'openai_realtime' ? 'selected' : ''}>OpenAI Realtime</option>
                 <option value="qwen_realtime" ${profile.provider === 'qwen_realtime' ? 'selected' : ''}>通义千问 Realtime</option>
-                <option value="combo" ${profile.provider === 'combo' ? 'selected' : ''}>级联模式</option>
+                <option value="cascade" ${profile.provider === 'cascade' ? 'selected' : ''}>级联模式</option>
               </select>
             </div>
             <div class="field">
@@ -704,6 +730,7 @@
               <div class="tag-list">${tags}</div>
               <input class="trigger-input" data-index="${index}" value="${esc(profile._triggerDraft || '')}" placeholder="多个触发词以英文逗号分隔" aria-label="添加触发词" />
             </div>
+            ${duplexField}
             <div class="field">
               <label>连续对话等待时间（秒）</label>
               <input data-field="session_timeout_secs" data-index="${index}" type="number" min="5" max="180" value="${esc(profile.session_timeout_secs || 30)}" />
@@ -719,7 +746,7 @@
     }
 
     function modelOptionKeyForProfile(profile) {
-      if (profile.provider === 'combo') return 'combo';
+      if (profile.provider === 'cascade') return 'cascade';
       if (profile.provider === 'openai_realtime') return 'openai_realtime';
       if (profile.provider === 'qwen_realtime') return 'qwen_realtime';
       return null;
@@ -727,7 +754,7 @@
 
     function voiceOptionKeyForProfile(profile) {
       if (profile.provider === 'doubao') return 'doubao';
-      if (profile.provider === 'combo') return `combo:${state.providers.combo.tts.protocol}`;
+      if (profile.provider === 'cascade') return `cascade:${state.providers.cascade.tts.protocol}`;
       if (profile.provider === 'openai_realtime') return 'openai_realtime';
       if (profile.provider === 'qwen_realtime') return 'qwen_realtime';
       return null;
@@ -735,8 +762,8 @@
 
     function voiceOptionsForProfile(profile) {
       if (profile.provider === 'doubao') return voiceCatalogs.doubao || [];
-      if (profile.provider === 'combo') {
-        return voiceCatalogs.combo?.[state.providers.combo.tts.protocol] || [];
+      if (profile.provider === 'cascade') {
+        return voiceCatalogs.cascade?.[state.providers.cascade.tts.protocol] || [];
       }
       if (profile.provider === 'openai_realtime') return voiceCatalogs.openai_realtime || [];
       if (profile.provider === 'qwen_realtime') return voiceCatalogs.qwen_realtime || [];
@@ -752,8 +779,8 @@
       if (profile.provider === 'doubao') {
         return 'https://docs.volcengine.com/docs/doubao-voice/tone-list-3?lang=zh#fb89ea33';
       }
-      if (profile.provider === 'combo') {
-        return state.providers.combo.tts.protocol === 'open_ai'
+      if (profile.provider === 'cascade') {
+        return state.providers.cascade.tts.protocol === 'open_ai'
           ? 'https://platform.openai.com/docs/guides/text-to-speech'
           : 'https://docs.volcengine.com/docs/6561/1257544';
       }
@@ -799,20 +826,20 @@
           <div class="binding-box" data-binding-index="${index}">${bindingHtml(profile, index)}</div>`;
       }
       const isDoubao = profile.provider === 'doubao';
-      const isCombo = profile.provider === 'combo';
+      const isCascade = profile.provider === 'cascade';
       const isQwen = profile.provider === 'qwen_realtime';
       const desc = isDoubao
-        ? '通过 Seeduplex 全双工音频会话直接传输麦克风与模型音频，支持打断；模型固定。需要支持双向音频会话的音箱助手并授予 realtime_audio。'
-        : isCombo
-          ? '服务端识别文本后调用 LLM，再分句送入 TTS 流式播放；半双工轮次对话，云端模式可用。'
+        ? '通过 Seeduplex 双向音频会话直接传输麦克风与模型音频，支持切换自由对话与轮流对话；模型固定。需要支持双向音频会话的音箱助手并授予 realtime_audio。'
+        : isCascade
+          ? '服务端识别文本后调用 LLM，再分句送入 TTS 流式播放；仅支持轮流对话，云端模式可用。'
           : isQwen
-            ? '通过双向音频会话连接通义千问 Realtime，服务端轮次检测与全双工打断；需要支持双向音频会话的音箱助手并授予 realtime_audio。'
-            : '通过双向音频会话连接 OpenAI Realtime，服务端 VAD 与全双工打断；需要支持双向音频会话的音箱助手并授予 realtime_audio。';
+            ? '通过双向音频会话连接通义千问 Realtime，支持切换自由对话与轮流对话；需要支持双向音频会话的音箱助手并授予 realtime_audio。'
+            : '通过双向音频会话连接 OpenAI Realtime，支持切换自由对话与轮流对话；需要支持双向音频会话的音箱助手并授予 realtime_audio。';
       const modelField = isDoubao
         ? ''
         : `${choiceFieldHtml({
             field: 'model',
-            label: isCombo ? 'LLM 模型' : '模型',
+            label: isCascade ? 'LLM 模型' : '模型',
             profile,
             index,
             customFlag: !!profile._customModel,
@@ -824,7 +851,7 @@
         ${modelField}
         ${choiceFieldHtml({
           field: 'voice',
-          label: isCombo ? 'TTS 音色' : '音色',
+          label: isCascade ? 'TTS 音色' : '音色',
           profile,
           index,
           customFlag: !!profile._customVoice,
@@ -846,17 +873,17 @@
             ws_url: (state.providers.doubao.ws_url || '').trim(),
             api_key: (state.providers.doubao.api_key || '').trim(),
           },
-          combo: {
+          cascade: {
             llm: {
-              base_url: (state.providers.combo.llm.base_url || '').trim(),
-              api_key: (state.providers.combo.llm.api_key || '').trim(),
+              base_url: (state.providers.cascade.llm.base_url || '').trim(),
+              api_key: (state.providers.cascade.llm.api_key || '').trim(),
             },
             tts: {
-              protocol: state.providers.combo.tts.protocol,
-              url: (state.providers.combo.tts.url || '').trim(),
-              api_key: (state.providers.combo.tts.api_key || '').trim(),
-              resource_id: (state.providers.combo.tts.resource_id || '').trim(),
-              model: (state.providers.combo.tts.model || '').trim(),
+              protocol: state.providers.cascade.tts.protocol,
+              url: (state.providers.cascade.tts.url || '').trim(),
+              api_key: (state.providers.cascade.tts.api_key || '').trim(),
+              resource_id: (state.providers.cascade.tts.resource_id || '').trim(),
+              model: (state.providers.cascade.tts.model || '').trim(),
             },
           },
           openai_realtime: {
@@ -873,6 +900,7 @@
           name: profile.name,
           triggers: profile.triggers,
           provider: profile.provider,
+          duplex_mode: normalizedDuplexMode(profile.provider, profile.duplex_mode),
           continuous: profile.continuous !== false,
           session_timeout_secs: Number(profile.session_timeout_secs) || 30,
           model: profile.model || '',
@@ -971,11 +999,11 @@
       applyOtaMode();
     }
 
-    function applyComboTtsFields() {
-      const isOpenAi = state.providers.combo.tts.protocol === 'open_ai';
-      $('comboTtsResourceField').hidden = isOpenAi;
-      $('comboTtsModelField').hidden = !isOpenAi;
-      const urlInput = $('comboTtsUrl');
+    function applyCascadeTtsFields() {
+      const isOpenAi = state.providers.cascade.tts.protocol === 'open_ai';
+      $('cascadeTtsResourceField').hidden = isOpenAi;
+      $('cascadeTtsModelField').hidden = !isOpenAi;
+      const urlInput = $('cascadeTtsUrl');
       urlInput.placeholder = isOpenAi
         ? 'https://api.openai.com/v1/audio/speech'
         : 'https://openspeech.bytedance.com/api/v3/tts/unidirectional';
@@ -1047,16 +1075,16 @@
       $('doubaoWsUrl').value = state.providers.doubao.ws_url || '';
       $('doubaoApiKey').value = state.providers.doubao.api_key || '';
       $('doubaoApiKey').placeholder = state.providerFlags.doubao ? '已保存，留空保持不变' : '输入 API Key';
-      $('comboLlmBaseUrl').value = state.providers.combo.llm.base_url || '';
-      $('comboLlmApiKey').value = state.providers.combo.llm.api_key || '';
-      $('comboLlmApiKey').placeholder = state.providerFlags.combo_llm ? '已保存，留空保持不变' : '输入 API Key';
-      $('comboTtsProtocol').value = state.providers.combo.tts.protocol || 'doubao';
-      $('comboTtsUrl').value = state.providers.combo.tts.url || '';
-      $('comboTtsResourceId').value = state.providers.combo.tts.resource_id || '';
-      $('comboTtsModel').value = state.providers.combo.tts.model || '';
-      $('comboTtsApiKey').value = state.providers.combo.tts.api_key || '';
-      $('comboTtsApiKey').placeholder = state.providerFlags.combo_tts ? '已保存，留空保持不变' : '输入 API Key';
-      applyComboTtsFields();
+      $('cascadeLlmBaseUrl').value = state.providers.cascade.llm.base_url || '';
+      $('cascadeLlmApiKey').value = state.providers.cascade.llm.api_key || '';
+      $('cascadeLlmApiKey').placeholder = state.providerFlags.cascade_llm ? '已保存，留空保持不变' : '输入 API Key';
+      $('cascadeTtsProtocol').value = state.providers.cascade.tts.protocol || 'doubao';
+      $('cascadeTtsUrl').value = state.providers.cascade.tts.url || '';
+      $('cascadeTtsResourceId').value = state.providers.cascade.tts.resource_id || '';
+      $('cascadeTtsModel').value = state.providers.cascade.tts.model || '';
+      $('cascadeTtsApiKey').value = state.providers.cascade.tts.api_key || '';
+      $('cascadeTtsApiKey').placeholder = state.providerFlags.cascade_tts ? '已保存，留空保持不变' : '输入 API Key';
+      applyCascadeTtsFields();
       $('openaiWsUrl').value = state.providers.openai_realtime.ws_url || '';
       $('openaiRealtimeApiKey').value = state.providers.openai_realtime.api_key || '';
       $('openaiRealtimeApiKey').placeholder = state.providerFlags.openai_realtime ? '已保存，留空保持不变' : '输入 API Key';
@@ -1069,13 +1097,13 @@
       const providers = cfg.providers || {};
       state.providerFlags = {
         doubao: !!providers.doubao?.has_api_key,
-        combo_llm: !!providers.combo?.llm?.has_api_key,
-        combo_tts: !!providers.combo?.tts?.has_api_key,
+        cascade_llm: !!providers.cascade?.llm?.has_api_key,
+        cascade_tts: !!providers.cascade?.tts?.has_api_key,
         openai_realtime: !!providers.openai_realtime?.has_api_key,
         qwen_realtime: !!providers.qwen_realtime?.has_api_key,
       };
-      const comboProtocol = providers.combo?.tts?.protocol || 'doubao';
-      const comboDefaults = COMBO_TTS_DEFAULTS[comboProtocol] || COMBO_TTS_DEFAULTS.doubao;
+      const cascadeProtocol = providers.cascade?.tts?.protocol || 'doubao';
+      const cascadeDefaults = CASCADE_TTS_DEFAULTS[cascadeProtocol] || CASCADE_TTS_DEFAULTS.doubao;
       state.providers = {
         xiaozhi: { ota_url: providers.xiaozhi?.ota_url || OFFICIAL_OTA_URL },
         doubao: {
@@ -1087,22 +1115,22 @@
           ),
           api_key: '',
         },
-        combo: {
+        cascade: {
           llm: {
-            base_url: (providers.combo?.llm?.base_url || DEFAULT_COMBO_LLM_URL).trim(),
+            base_url: (providers.cascade?.llm?.base_url || DEFAULT_CASCADE_LLM_URL).trim(),
             api_key: '',
           },
           tts: {
-            protocol: comboProtocol,
+            protocol: cascadeProtocol,
             url: setUrlModeFromConfig(
-              'comboTtsUrlMode',
-              'comboTtsUrl',
-              comboDefaults.url,
-              providers.combo?.tts?.url,
+              'cascadeTtsUrlMode',
+              'cascadeTtsUrl',
+              cascadeDefaults.url,
+              providers.cascade?.tts?.url,
             ),
             api_key: '',
-            resource_id: providers.combo?.tts?.resource_id || COMBO_TTS_DEFAULTS.doubao.resource_id,
-            model: providers.combo?.tts?.model || '',
+            resource_id: providers.cascade?.tts?.resource_id || CASCADE_TTS_DEFAULTS.doubao.resource_id,
+            model: providers.cascade?.tts?.model || '',
           },
         },
         openai_realtime: {
@@ -1128,6 +1156,7 @@
       state.profiles = (cfg.profiles || []).map((profile, index) => ({
         ...profile,
         _key: previousKeys[index] || profile.id || `profile-${nextProfileKey++}`,
+        duplex_mode: normalizedDuplexMode(profile.provider, profile.duplex_mode),
         triggers: profile.triggers || [],
         model: profile.model || '',
         voice: profile.voice || '',
@@ -1169,59 +1198,59 @@
       updateSaveState();
     });
 
-    $('comboLlmBaseUrl').addEventListener('input', (e) => {
-      state.providers.combo.llm.base_url = e.target.value.trim();
+    $('cascadeLlmBaseUrl').addEventListener('input', (e) => {
+      state.providers.cascade.llm.base_url = e.target.value.trim();
       updateSaveState();
     });
-    $('comboLlmApiKey').addEventListener('input', (e) => {
-      state.providers.combo.llm.api_key = e.target.value.trim();
+    $('cascadeLlmApiKey').addEventListener('input', (e) => {
+      state.providers.cascade.llm.api_key = e.target.value.trim();
       updateSaveState();
     });
-    $('comboTtsProtocol').addEventListener('change', () => {
-      const oldProtocol = state.providers.combo.tts.protocol;
-      const nextProtocol = $('comboTtsProtocol').value;
-      state.providers.combo.tts.protocol = nextProtocol;
+    $('cascadeTtsProtocol').addEventListener('change', () => {
+      const oldProtocol = state.providers.cascade.tts.protocol;
+      const nextProtocol = $('cascadeTtsProtocol').value;
+      state.providers.cascade.tts.protocol = nextProtocol;
       if (oldProtocol !== nextProtocol) {
         state.profiles.forEach((profile) => {
-          if (profile.provider === 'combo') {
+          if (profile.provider === 'cascade') {
             profile.voice = '';
             profile._customVoice = false;
           }
         });
       }
-      const defaults = COMBO_TTS_DEFAULTS[nextProtocol] || COMBO_TTS_DEFAULTS.doubao;
-      if ($('comboTtsUrlMode').value === 'official') {
-        state.providers.combo.tts.url = applyUrlMode('comboTtsUrlMode', 'comboTtsUrl', defaults.url);
+      const defaults = CASCADE_TTS_DEFAULTS[nextProtocol] || CASCADE_TTS_DEFAULTS.doubao;
+      if ($('cascadeTtsUrlMode').value === 'official') {
+        state.providers.cascade.tts.url = applyUrlMode('cascadeTtsUrlMode', 'cascadeTtsUrl', defaults.url);
       }
-      if (nextProtocol === 'open_ai' && !state.providers.combo.tts.model) {
-        state.providers.combo.tts.model = defaults.model;
-        $('comboTtsModel').value = defaults.model;
+      if (nextProtocol === 'open_ai' && !state.providers.cascade.tts.model) {
+        state.providers.cascade.tts.model = defaults.model;
+        $('cascadeTtsModel').value = defaults.model;
       }
-      applyComboTtsFields();
+      applyCascadeTtsFields();
       renderProfiles();
       updateSaveState();
     });
-    $('comboTtsUrlMode').addEventListener('change', () => {
-      const defaults = COMBO_TTS_DEFAULTS[state.providers.combo.tts.protocol] || COMBO_TTS_DEFAULTS.doubao;
-      state.providers.combo.tts.url = applyUrlMode('comboTtsUrlMode', 'comboTtsUrl', defaults.url);
+    $('cascadeTtsUrlMode').addEventListener('change', () => {
+      const defaults = CASCADE_TTS_DEFAULTS[state.providers.cascade.tts.protocol] || CASCADE_TTS_DEFAULTS.doubao;
+      state.providers.cascade.tts.url = applyUrlMode('cascadeTtsUrlMode', 'cascadeTtsUrl', defaults.url);
       updateSaveState();
     });
-    $('comboTtsUrl').addEventListener('input', (e) => {
-      if ($('comboTtsUrlMode').value === 'custom') {
-        state.providers.combo.tts.url = e.target.value.trim();
+    $('cascadeTtsUrl').addEventListener('input', (e) => {
+      if ($('cascadeTtsUrlMode').value === 'custom') {
+        state.providers.cascade.tts.url = e.target.value.trim();
       }
       updateSaveState();
     });
-    $('comboTtsResourceId').addEventListener('input', (e) => {
-      state.providers.combo.tts.resource_id = e.target.value.trim();
+    $('cascadeTtsResourceId').addEventListener('input', (e) => {
+      state.providers.cascade.tts.resource_id = e.target.value.trim();
       updateSaveState();
     });
-    $('comboTtsModel').addEventListener('input', (e) => {
-      state.providers.combo.tts.model = e.target.value.trim();
+    $('cascadeTtsModel').addEventListener('input', (e) => {
+      state.providers.cascade.tts.model = e.target.value.trim();
       updateSaveState();
     });
-    $('comboTtsApiKey').addEventListener('input', (e) => {
-      state.providers.combo.tts.api_key = e.target.value.trim();
+    $('cascadeTtsApiKey').addEventListener('input', (e) => {
+      state.providers.cascade.tts.api_key = e.target.value.trim();
       updateSaveState();
     });
 
@@ -1269,11 +1298,11 @@
     $('doubaoTestBtn').addEventListener('click', () => {
       runProviderTest('doubao', null, 'doubaoTestBtn', 'doubaoTestStatus');
     });
-    $('comboLlmTestBtn').addEventListener('click', () => {
-      runProviderTest('combo', 'llm', 'comboLlmTestBtn', 'comboLlmTestStatus');
+    $('cascadeLlmTestBtn').addEventListener('click', () => {
+      runProviderTest('cascade', 'llm', 'cascadeLlmTestBtn', 'cascadeLlmTestStatus');
     });
-    $('comboTtsTestBtn').addEventListener('click', () => {
-      runProviderTest('combo', 'tts', 'comboTtsTestBtn', 'comboTtsTestStatus');
+    $('cascadeTtsTestBtn').addEventListener('click', () => {
+      runProviderTest('cascade', 'tts', 'cascadeTtsTestBtn', 'cascadeTtsTestStatus');
     });
     $('openaiTestBtn').addEventListener('click', () => {
       runProviderTest('openai_realtime', null, 'openaiTestBtn', 'openaiTestStatus');
@@ -1313,14 +1342,23 @@
       const profile = state.profiles[index];
       if (!profile) return;
       if (field === 'provider') {
+        const nextRealtime = supportsFullDuplex(target.value);
         if (profile.provider !== target.value) {
           profile.model = '';
           profile.voice = '';
+          if (!nextRealtime) {
+            profile.duplex_mode = 'half';
+          }
         }
         profile.provider = target.value;
         profile._customModel = false;
         profile._customVoice = false;
         renderProfiles();
+        updateSaveState();
+        return;
+      }
+      if (field === 'duplex_mode') {
+        profile.duplex_mode = normalizedDuplexMode(profile.provider, target.value);
         updateSaveState();
         return;
       }
@@ -1427,6 +1465,7 @@
         name: '',
         triggers: [],
         provider,
+        duplex_mode: 'half',
         continuous: true,
         session_timeout_secs: 30,
         model: '',
@@ -1452,9 +1491,9 @@
         const data = await r.json();
         voiceCatalogs = {
           doubao: data.doubao || [],
-          combo: {
-            doubao: data.combo?.doubao || [],
-            open_ai: data.combo?.open_ai || [],
+          cascade: {
+            doubao: data.cascade?.doubao || [],
+            open_ai: data.cascade?.open_ai || [],
           },
           openai_realtime: data.openai_realtime || [],
           qwen_realtime: data.qwen_realtime || [],
@@ -1546,6 +1585,7 @@
           name: profile.name,
           triggers: profile.triggers,
           provider: profile.provider,
+          duplex_mode: normalizedDuplexMode(profile.provider, profile.duplex_mode),
           continuous: profile.continuous,
           session_timeout_secs: Number(profile.session_timeout_secs) || 30,
           model: profile.model || '',
@@ -1689,14 +1729,14 @@
       list.innerHTML = sessions.map((session) => {
         const provider = session.provider === 'doubao'
           ? '豆包'
-          : session.provider === 'combo'
+          : session.provider === 'cascade'
             ? '级联模式'
             : session.provider === 'openai_realtime'
               ? 'OpenAI Realtime'
               : session.provider === 'qwen_realtime'
                 ? '通义千问 Realtime'
                 : session.provider;
-        const duplex = session.duplex === 'full' ? '全双工' : '半双工';
+        const duplex = session.duplex === 'full' ? '自由对话' : '轮流对话';
         return `<li>
           <span class="badge">${esc(provider)}</span>
           <strong>${esc(session.profile_name || session.profile_id || '')}</strong>

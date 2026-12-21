@@ -13,7 +13,7 @@ use tokio_tungstenite::{
 };
 use tracing::{info, warn};
 
-use crate::config::{Profile, RealtimeProtocol, RealtimeProviderConfig};
+use crate::config::{DuplexMode, Profile, RealtimeProtocol, RealtimeProviderConfig};
 use crate::provider::{
     extract_protocol_error, extract_response_failure_detail, is_ignorable_protocol_error, option,
     spawn_duplex_task, DuplexCommand, DuplexSession, ProviderOption, VoiceEvent,
@@ -48,7 +48,7 @@ pub async fn connect(
     );
     request
         .headers_mut()
-        .insert("User-Agent", "xa-buddy-seiyuu-skill/0.2.0".parse()?);
+        .insert("User-Agent", format!("xa-buddy-seiyuu-skill/{}", env!("CARGO_PKG_VERSION")).parse()?);
 
     let connect_started = Instant::now();
     let (mut socket, response) = timeout(Duration::from_secs(15), connect_async(request))
@@ -185,35 +185,26 @@ async fn run_task(
                                 role_name.trim()
                             )
                         };
-                        match protocol {
-                            RealtimeProtocol::OpenAi => {
-                                let event = json!({
-                                    "type": "response.create",
-                                    "response": {"instructions": instruction},
-                                });
-                                if send_json(&mut socket, &event).await.is_err() {
-                                    break;
-                                }
-                            }
-                            RealtimeProtocol::Qwen => {
-                                let create = json!({
-                                    "type": "conversation.item.create",
-                                    "item": {
-                                        "type": "message",
-                                        "role": "system",
-                                        "content": [{"type": "input_text", "text": instruction}],
-                                    },
-                                });
-                                if send_json(&mut socket, &create).await.is_err() {
-                                    break;
-                                }
-                                if send_json(&mut socket, &json!({"type": "response.create"}))
-                                    .await
-                                    .is_err()
-                                {
-                                    break;
-                                }
-                            }
+                        // Both Qwen and OpenAI-compatible servers backed by chat
+                        // templates require at least one user message before
+                        // `response.create` is accepted. Role instructions are
+                        // already applied through `session.update`.
+                        let create = json!({
+                            "type": "conversation.item.create",
+                            "item": {
+                                "type": "message",
+                                "role": "user",
+                                "content": [{"type": "input_text", "text": instruction}],
+                            },
+                        });
+                        if send_json(&mut socket, &create).await.is_err() {
+                            break;
+                        }
+                        if send_json(&mut socket, &json!({"type": "response.create"}))
+                            .await
+                            .is_err()
+                        {
+                            break;
                         }
                     }
                     Some(DuplexCommand::Close) => {
@@ -281,7 +272,21 @@ enum ParsedEvent {
 fn parse_event(value: &Value, response_active: &mut bool, transcript: &mut String) -> ParsedEvent {
     let event_type = value["type"].as_str().unwrap_or("");
     match event_type {
-        "error" => ParsedEvent::Error(extract_error_message(value)),
+        "error" => {
+            let code = value
+                .pointer("/error/code")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if code.eq_ignore_ascii_case("response_failed") {
+                *response_active = false;
+                let detail = extract_error_message(value);
+                return ParsedEvent::Continue(vec![
+                    VoiceEvent::ResponseFailed(format!("实时语音响应失败：{detail}")),
+                    VoiceEvent::Activity,
+                ]);
+            }
+            ParsedEvent::Error(extract_error_message(value))
+        }
         "input_audio_buffer.speech_started" => {
             transcript.clear();
             // Keep response_active intact so a client CancelResponse can still reach
@@ -753,7 +758,7 @@ pub fn session_update_payload(protocol: RealtimeProtocol, profile: &Profile) -> 
                         "format": {"type": "audio/pcm", "rate": SAMPLE_RATE},
                         "turn_detection": {
                             "type": "server_vad",
-                            "interrupt_response": true
+                            "interrupt_response": profile.duplex_mode == DuplexMode::Full
                         },
                         "transcription": {"model": "gpt-4o-mini-transcribe"}
                     },
@@ -815,6 +820,7 @@ mod tests {
             name: "测试".to_string(),
             triggers: vec!["我找测试".to_string()],
             provider: ProviderKind::OpenAiRealtime,
+            duplex_mode: DuplexMode::Full,
             continuous: true,
             session_timeout_secs: 30,
             model: "gpt-realtime-2.1".to_string(),
@@ -877,6 +883,13 @@ mod tests {
         assert_eq!(
             openai["session"]["audio"]["input"]["turn_detection"]["interrupt_response"],
             true
+        );
+        let mut half_profile = profile("alloy");
+        half_profile.duplex_mode = DuplexMode::Half;
+        let openai_half = session_update_payload(RealtimeProtocol::OpenAi, &half_profile);
+        assert_eq!(
+            openai_half["session"]["audio"]["input"]["turn_detection"]["interrupt_response"],
+            false
         );
         assert_eq!(
             openai["session"]["audio"]["output"]["format"]["type"],
@@ -1029,6 +1042,20 @@ mod tests {
             }
             _ => panic!("failed response should not be a fatal error"),
         }
+        let response_failed_err = json!({
+            "type": "error",
+            "error": {"code": "response_failed", "message": "Language model generation failed"}
+        });
+        active = true;
+        match parse_event(&response_failed_err, &mut active, &mut transcript) {
+            ParsedEvent::Continue(events) => {
+                assert!(!active);
+                assert!(events.iter().any(|event| {
+                    matches!(event, VoiceEvent::ResponseFailed(detail) if detail.contains("response_failed"))
+                }));
+            }
+            _ => panic!("response_failed error event should be recoverable"),
+        }
         let error = json!({
             "type": "error",
             "error": {"message": "invalid api key"}
@@ -1169,5 +1196,71 @@ mod tests {
         control.cancel_response().await.unwrap();
         control.close().await.unwrap();
         let _ = timeout(Duration::from_secs(2), server).await;
+    }
+
+    #[tokio::test]
+    async fn qwen_greeting_primes_with_a_user_message() {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            async fn next_text(
+                ws: &mut tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+            ) -> Value {
+                let msg = ws.next().await.unwrap().unwrap();
+                let Message::Text(body) = msg else {
+                    panic!("expected text event");
+                };
+                serde_json::from_str(&body).unwrap()
+            }
+
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            ws.send(Message::Text(
+                json!({"type": "session.created", "session": {}})
+                    .to_string()
+                    .into(),
+            ))
+            .await
+            .unwrap();
+            let update = next_text(&mut ws).await;
+            assert_eq!(update["type"], "session.update");
+            assert_eq!(update["session"]["input_audio_format"], "pcm");
+            ws.send(Message::Text(
+                json!({"type": "session.updated", "session": {}})
+                    .to_string()
+                    .into(),
+            ))
+            .await
+            .unwrap();
+
+            let create = next_text(&mut ws).await;
+            assert_eq!(create["type"], "conversation.item.create");
+            assert_eq!(create["item"]["role"], "user");
+            assert_eq!(create["item"]["content"][0]["type"], "input_text");
+            assert!(create["item"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("刘备"));
+            let response = next_text(&mut ws).await;
+            assert_eq!(response["type"], "response.create");
+            let _ = ws.next().await;
+        });
+
+        let mut p = profile("xunanchuan_v3.1");
+        p.name = "刘备".to_string();
+        p.model = "qwen-audio-3.1-realtime-plus".to_string();
+        let session = connect(&p, &cfg(addr), RealtimeProtocol::Qwen)
+            .await
+            .unwrap();
+        session
+            .control
+            .start_greeting(p.name.clone())
+            .await
+            .unwrap();
+        session.control.close().await.unwrap();
+        timeout(Duration::from_secs(2), server).await.unwrap().unwrap();
     }
 }

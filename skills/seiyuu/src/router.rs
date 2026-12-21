@@ -159,6 +159,7 @@ mod tests {
             name: name.to_string(),
             triggers: triggers.iter().map(|s| s.to_string()).collect(),
             provider: ProviderKind::Xiaozhi,
+            duplex_mode: crate::config::DuplexMode::Half,
             continuous: true,
             session_timeout_secs: 30,
             model: String::new(),

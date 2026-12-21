@@ -23,7 +23,7 @@ use xa_skill_sdk::{
 
 use crate::audio::{pcm_body, wav_body};
 use crate::config::{
-    build_config, merge_provider_config, prepare_loaded_config, Profile, ProviderKind,
+    build_config, merge_provider_config, prepare_loaded_config, DuplexMode, Profile, ProviderKind,
     ProvidersConfig, PublicConfig, RealtimeProtocol, TtsProtocol, VoiceConfig, VoiceConfigInput,
     XiaozhiBinding,
 };
@@ -38,6 +38,9 @@ const OUTPUT_SAMPLE_RATE: u32 = 24_000;
 const OUTPUT_FRAME_MS: u64 = 20;
 const OUTPUT_FRAME_BYTES: usize =
     (OUTPUT_SAMPLE_RATE as usize * 2 * OUTPUT_FRAME_MS as usize) / 1000;
+/// Ignore speaker playback tail/reverb after output_done when the skill enforces
+/// half-duplex on a speaker running in full-duplex mode.
+const HALF_DUPLEX_END_GUARD: Duration = Duration::from_millis(450);
 
 #[derive(Clone)]
 struct ActiveProfile {
@@ -357,6 +360,102 @@ fn pcm_rms(pcm: &[u8]) -> f32 {
     }
 }
 
+/// Detect sustained near-end audio on the echo-cancelled 16 kHz uplink.
+/// Provider speech events can arrive only after the first transcribed word.
+#[derive(Default)]
+struct BargeIn {
+    active_samples: usize,
+    cancelling: bool,
+}
+
+impl BargeIn {
+    fn observe(&mut self, rms: f32, samples: usize) -> bool {
+        if self.cancelling {
+            return false;
+        }
+        // About -37 dBFS for 120 ms; short residual spikes decay instead of stacking.
+        if rms >= 0.014 {
+            self.active_samples += samples;
+        } else {
+            self.active_samples = self.active_samples.saturating_sub(samples);
+        }
+        if self.active_samples < 16_000 * 120 / 1000 {
+            return false;
+        }
+        self.active_samples = 0;
+        self.cancelling = true;
+        true
+    }
+}
+
+fn resolve_duplex(requested: DuplexMode, session_duplex: AudioDuplex) -> AudioDuplex {
+    match (requested, session_duplex) {
+        (DuplexMode::Half, _) | (_, AudioDuplex::Half) => AudioDuplex::Half,
+        (DuplexMode::Full, AudioDuplex::Full) => AudioDuplex::Full,
+    }
+}
+
+/// Tracks skill-side half-duplex uplink gating and playback-tail echo guard.
+#[derive(Default)]
+struct HalfDuplexGate {
+    muted: bool,
+    resume_at: Option<Instant>,
+}
+
+impl HalfDuplexGate {
+    fn is_uplink_blocked(&self, output_active: bool) -> bool {
+        output_active || self.resume_at.is_some()
+    }
+
+    fn is_guard_active(&self) -> bool {
+        self.resume_at.is_some()
+    }
+
+    /// Returns `true` when the provider should be notified (`output_started`).
+    fn on_output_started(&mut self) -> bool {
+        self.resume_at = None;
+        if self.muted {
+            false
+        } else {
+            self.muted = true;
+            true
+        }
+    }
+
+    /// Called after `writer.output_done()` finishes.
+    /// When the speaker itself runs in full-duplex mode, delays unmuting until
+    /// `HALF_DUPLEX_END_GUARD` elapses so playback tail/reverb is not sent upstream.
+    /// Returns `true` when the provider should be notified immediately (`output_done`).
+    fn on_output_done(&mut self, session_duplex: AudioDuplex, now: Instant) -> bool {
+        if session_duplex == AudioDuplex::Full {
+            self.resume_at = Some(now + HALF_DUPLEX_END_GUARD);
+            false
+        } else {
+            self.resume_at = None;
+            std::mem::take(&mut self.muted)
+        }
+    }
+
+    /// Called on each ticker tick. Returns `true` when the tail guard expires and
+    /// the provider should be notified (`output_done`).
+    fn poll_resume(&mut self, now: Instant) -> bool {
+        if let Some(deadline) = self.resume_at {
+            if now >= deadline {
+                self.resume_at = None;
+                return std::mem::take(&mut self.muted);
+            }
+        }
+        false
+    }
+
+    /// Immediately clear any guard window (e.g. response cancelled/failed).
+    /// Returns `true` when the provider should be notified (`output_done`).
+    fn on_interrupted(&mut self) -> bool {
+        self.resume_at = None;
+        std::mem::take(&mut self.muted)
+    }
+}
+
 async fn wait_writer<T>(future: impl std::future::Future<Output = Result<T>>) -> Result<T> {
     match tokio::time::timeout(Duration::from_secs(5), future).await {
         Ok(result) => result,
@@ -508,6 +607,7 @@ fn is_exit_voice_command(text: &str) -> bool {
         "结束多轮对话",
     ];
     let exact = [
+        "安静",
         "退出",
         "结束",
         "再见",
@@ -519,6 +619,7 @@ fn is_exit_voice_command(text: &str) -> bool {
     ];
     let trimmed = core.trim_end_matches(['吧', '啊', '呀', '了', '呢', '哈']);
     let exact_trimmed = [
+        "安静",
         "退出",
         "结束",
         "再见",
@@ -561,6 +662,7 @@ fn test_profile(provider: ProviderKind, model: &str, voice: &str) -> Profile {
         name: "测试".to_string(),
         triggers: Vec::new(),
         provider,
+        duplex_mode: DuplexMode::Full,
         continuous: false,
         session_timeout_secs: 30,
         model: model.to_string(),
@@ -608,7 +710,7 @@ fn provider_key(provider: ProviderKind) -> &'static str {
     match provider {
         ProviderKind::Xiaozhi => "xiaozhi",
         ProviderKind::Doubao => "doubao",
-        ProviderKind::Combo => "combo",
+        ProviderKind::Cascade => "cascade",
         ProviderKind::OpenAiRealtime => "openai_realtime",
         ProviderKind::QwenRealtime => "qwen_realtime",
         ProviderKind::LegacyRealtime => "realtime",
@@ -884,11 +986,7 @@ impl VoiceSkill {
     async fn audio_session(&self, mut session: AudioSession) -> Result<()> {
         let session_id = session.session_id().to_string();
         let device_id = session.device_id().to_string();
-        let duplex = session.duplex();
-        let duplex_label = match duplex {
-            AudioDuplex::Full => "full",
-            AudioDuplex::Half => "half",
-        };
+        let session_duplex = session.duplex();
         let Some(route) = self.take_pending_route(&session_id) else {
             warn!(%session_id, %device_id, "no pending voice route for audio session");
             let _ = session.end().await;
@@ -909,6 +1007,15 @@ impl VoiceSkill {
             warn!(%session_id, profile_id = %profile.id, "missing prepared voice provider session");
             let _ = session.end().await;
             return Ok(());
+        };
+        let duplex = resolve_duplex(profile.duplex_mode, session_duplex);
+        let duplex_label = match duplex {
+            AudioDuplex::Full => "full",
+            AudioDuplex::Half => "half",
+        };
+        let requested_duplex_label = match profile.duplex_mode {
+            DuplexMode::Full => "full",
+            DuplexMode::Half => "half",
         };
 
         let (stop_tx, mut stop_rx) = watch::channel(false);
@@ -954,6 +1061,7 @@ impl VoiceSkill {
             %device_id,
             profile_id = %profile.id,
             provider = provider_key(profile.provider),
+            requested_duplex = requested_duplex_label,
             duplex = duplex_label,
             "语音角色双向音频会话已开启"
         );
@@ -963,11 +1071,14 @@ impl VoiceSkill {
         let timeout_secs = profile.session_timeout_secs.clamp(5, 180) as u64;
         let mut last_activity = Instant::now();
         let mut output_active = false;
+        let mut half_duplex = HalfDuplexGate::default();
+        let mut barge_in = BargeIn::default();
         let mut playback: VecDeque<u8> = VecDeque::new();
         let mut ticker = tokio::time::interval(Duration::from_millis(OUTPUT_FRAME_MS));
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
         loop {
+            let mut speech_started = false;
             tokio::select! {
                 _ = stop_rx.changed() => {
                     if *stop_rx.borrow() {
@@ -982,12 +1093,17 @@ impl VoiceSkill {
                             if pcm.is_empty() {
                                 continue;
                             }
-                            if duplex == AudioDuplex::Half && output_active {
+                            if duplex == AudioDuplex::Half
+                                && half_duplex.is_uplink_blocked(output_active)
+                            {
                                 continue;
                             }
-                            if pcm_rms(&pcm) >= 0.02 {
+                            let rms = pcm_rms(&pcm);
+                            if rms >= 0.02 {
                                 last_activity = Instant::now();
                             }
+                            speech_started = duplex == AudioDuplex::Full && output_active
+                                && barge_in.observe(rms, pcm.len() / 2);
                             if let Err(err) = control.send_pcm(pcm).await {
                                 warn!(error = %err, %session_id, "failed to forward microphone PCM");
                                 break;
@@ -1010,42 +1126,22 @@ impl VoiceSkill {
                     last_activity = Instant::now();
                     match event {
                         VoiceEvent::Audio(pcm) => {
-                            if pcm.is_empty() {
+                            // Discard in-flight chunks from the interrupted reply.
+                            if pcm.is_empty() || barge_in.cancelling {
                                 continue;
                             }
                             playback.extend(pcm);
                         }
                         VoiceEvent::UserSpeechStarted => {
+                            barge_in = BargeIn::default();
                             if duplex == AudioDuplex::Full {
-                                info!(
-                                    event_name = "voice.role.user_speech_started",
-                                    %session_id,
-                                    profile_id = %profile.id,
-                                    output_active,
-                                    "检测到用户开始说话"
-                                );
-                                if output_active {
-                                    info!(
-                                        event_name = "voice.role.barge_in",
-                                        %session_id,
-                                        profile_id = %profile.id,
-                                        "检测到用户打断，取消当前播放"
-                                    );
-                                    if let Err(err) = wait_writer(writer.cancel_output()).await {
-                                        warn!(error = %err, %session_id, "failed to cancel audio output");
-                                    }
-                                    output_active = false;
-                                }
-                                playback.clear();
-                                responses.on_user_speech_started();
-                                if let Err(err) = control.cancel_response().await {
-                                    warn!(error = %err, %session_id, "failed to cancel provider response");
-                                }
+                                speech_started = true;
                             } else {
                                 responses.on_user_turn_detected();
                             }
                         }
                         VoiceEvent::UserTranscriptCompleted(text) => {
+                            barge_in = BargeIn::default();
                             responses.on_user_turn_detected();
                             if is_exit_voice_command(&text) {
                                 info!(
@@ -1063,6 +1159,7 @@ impl VoiceSkill {
                             }
                         }
                         VoiceEvent::ResponseCancelled => {
+                            barge_in = BargeIn::default();
                             let was_playing = output_active;
                             playback.clear();
                             responses.on_response_cancelled();
@@ -1077,13 +1174,14 @@ impl VoiceSkill {
                                 if let Err(err) = wait_writer(writer.cancel_output()).await {
                                     warn!(error = %err, %session_id, "failed to cancel interrupted audio output");
                                 }
-                                if duplex == AudioDuplex::Half {
-                                    let _ = control.output_done().await;
-                                }
                                 output_active = false;
+                            }
+                            if duplex == AudioDuplex::Half && half_duplex.on_interrupted() {
+                                let _ = control.output_done().await;
                             }
                         }
                         VoiceEvent::ResponseFailed(detail) => {
+                            barge_in = BargeIn::default();
                             let was_playing = output_active;
                             playback.clear();
                             responses.on_response_failed();
@@ -1098,13 +1196,14 @@ impl VoiceSkill {
                                 if let Err(err) = wait_writer(writer.cancel_output()).await {
                                     warn!(error = %err, %session_id, "failed to cancel failed response audio output");
                                 }
-                                if duplex == AudioDuplex::Half {
-                                    let _ = control.output_done().await;
-                                }
                                 output_active = false;
+                            }
+                            if duplex == AudioDuplex::Half && half_duplex.on_interrupted() {
+                                let _ = control.output_done().await;
                             }
                         }
                         VoiceEvent::ResponseDone => {
+                            barge_in = BargeIn::default();
                             responses.on_response_done();
                         }
                         VoiceEvent::Activity => {}
@@ -1116,7 +1215,7 @@ impl VoiceSkill {
                         if !frame.is_empty() {
                             if !output_active {
                                 output_active = true;
-                                if duplex == AudioDuplex::Half {
+                                if duplex == AudioDuplex::Half && half_duplex.on_output_started() {
                                     if let Err(err) = control.output_started().await {
                                         warn!(error = %err, %session_id, "failed to notify provider output start");
                                     }
@@ -1128,17 +1227,20 @@ impl VoiceSkill {
                             }
                         }
                     } else if let Some(end_turn) = responses.take_finished_turn() {
+                        barge_in = BargeIn::default();
                         if output_active {
                             if let Err(err) = wait_writer(writer.output_done()).await {
                                 warn!(error = %err, %session_id, "failed to mark output done");
                                 break;
                             }
-                            if duplex == AudioDuplex::Half {
+                            output_active = false;
+                            if duplex == AudioDuplex::Half
+                                && half_duplex.on_output_done(session_duplex, Instant::now())
+                            {
                                 if let Err(err) = control.output_done().await {
                                     warn!(error = %err, %session_id, "failed to notify provider output done");
                                 }
                             }
-                            output_active = false;
                         }
                         last_activity = Instant::now();
                         info!(%session_id, profile_id = %profile.id, "voice role response done");
@@ -1146,16 +1248,53 @@ impl VoiceSkill {
                             let _ = wait_writer(writer.end()).await;
                             break;
                         }
+                    } else if duplex == AudioDuplex::Half
+                        && half_duplex.poll_resume(Instant::now())
+                    {
+                        if let Err(err) = control.output_done().await {
+                            warn!(error = %err, %session_id, "failed to notify provider output done after tail guard");
+                        }
+                        last_activity = Instant::now();
                     }
                     if !output_active
                         && playback.is_empty()
                         && !responses.has_pending_output_done()
+                        && !half_duplex.is_guard_active()
                         && last_activity.elapsed() >= Duration::from_secs(timeout_secs)
                     {
                         info!(%session_id, profile_id = %profile.id, "voice role idle timeout; ending session");
                         let _ = wait_writer(writer.end()).await;
                         break;
                     }
+                }
+            }
+            if speech_started {
+                info!(
+                    event_name = "voice.role.user_speech_started",
+                    %session_id, profile_id = %profile.id, output_active,
+                    local = barge_in.cancelling,
+                    "检测到用户开始说话"
+                );
+                if output_active {
+                    info!(
+                        event_name = "voice.role.barge_in",
+                        %session_id, profile_id = %profile.id, output_active,
+                        "检测到用户打断，取消当前播放"
+                    );
+                    if let Err(err) = wait_writer(writer.cancel_output()).await {
+                        warn!(error = %err, %session_id, "failed to cancel audio output");
+                        break;
+                    }
+                    output_active = false;
+                }
+                playback.clear();
+                // A provider may finish before the local playback queue drains.
+                if responses.has_pending_output_done() {
+                    barge_in = BargeIn::default();
+                }
+                responses.on_user_speech_started();
+                if let Err(err) = control.cancel_response().await {
+                    warn!(error = %err, %session_id, "failed to cancel provider response");
                 }
             }
         }
@@ -1199,9 +1338,9 @@ impl VoiceSkill {
     async fn get_voice_options(&self) -> impl IntoResponse {
         Json(serde_json::json!({
             "doubao": crate::provider::doubao::voice_options(),
-            "combo": {
-                "doubao": crate::provider::combo::voice_options(TtsProtocol::Doubao),
-                "open_ai": crate::provider::combo::voice_options(TtsProtocol::OpenAi),
+            "cascade": {
+                "doubao": crate::provider::cascade::voice_options(TtsProtocol::Doubao),
+                "open_ai": crate::provider::cascade::voice_options(TtsProtocol::OpenAi),
             },
             "openai_realtime": crate::provider::realtime::voice_options(RealtimeProtocol::OpenAi),
             "qwen_realtime": crate::provider::realtime::voice_options(RealtimeProtocol::Qwen),
@@ -1218,8 +1357,8 @@ impl VoiceSkill {
         match req.provider {
             ProviderKind::Xiaozhi => bail!("小智的模型和音色请在小智控制台配置"),
             ProviderKind::Doubao => bail!("豆包 Realtime 模型固定为 Seeduplex，无需选择模型"),
-            ProviderKind::Combo => {
-                let models = crate::provider::combo::fetch_models(&providers.combo.llm).await?;
+            ProviderKind::Cascade => {
+                let models = crate::provider::cascade::fetch_models(&providers.cascade.llm).await?;
                 let options: Vec<ProviderOption> = models
                     .into_iter()
                     .map(|model| option(model.clone(), model))
@@ -1347,21 +1486,21 @@ impl VoiceSkill {
                 test_audio_profile(&profile, &providers).await?;
                 "通义千问 Realtime 连接成功，模型、音色与协议配置可用".to_string()
             }
-            ProviderKind::Combo => match req.part.as_deref() {
+            ProviderKind::Cascade => match req.part.as_deref() {
                 Some("llm") => {
-                    let models = crate::provider::combo::fetch_models(&providers.combo.llm)
+                    let models = crate::provider::cascade::fetch_models(&providers.cascade.llm)
                         .await
                         .map_err(|err| anyhow::anyhow!("{}", speech_error(&err)))?;
                     format!("LLM 连接成功，获取到 {} 个模型", models.len())
                 }
                 Some("tts") => {
-                    let protocol = providers.combo.tts.protocol;
-                    let saved_protocol = existing.providers.combo.tts.protocol;
+                    let protocol = providers.cascade.tts.protocol;
+                    let saved_protocol = existing.providers.cascade.tts.protocol;
                     let role_voice = if protocol == saved_protocol {
                         existing
                             .profiles
                             .iter()
-                            .find(|profile| profile.provider == ProviderKind::Combo)
+                            .find(|profile| profile.provider == ProviderKind::Cascade)
                             .map(|profile| profile.voice.trim().to_string())
                             .unwrap_or_default()
                     } else {
@@ -1380,7 +1519,7 @@ impl VoiceSkill {
                     } else {
                         role_voice
                     };
-                    crate::provider::combo::test_tts(&providers.combo.tts, &voice)
+                    crate::provider::cascade::test_tts(&providers.cascade.tts, &voice)
                         .await
                         .map_err(|err| anyhow::anyhow!("{}", speech_error(&err)))?;
                     "TTS 合成测试通过，已收到音频".to_string()
@@ -1519,12 +1658,29 @@ impl VoiceSkill {
 mod tests {
     use super::*;
 
+    #[test]
+    fn barge_in_requires_sustained_audio_and_fires_once() {
+        let mut detector = BargeIn::default();
+        for _ in 0..100 {
+            assert!(!detector.observe(0.002, 160));
+        }
+        assert!(!detector.observe(0.5, 320));
+        assert!(!detector.observe(0.001, 320));
+        for _ in 0..5 {
+            assert!(!detector.observe(0.02, 320));
+        }
+        assert!(!detector.observe(0.02, 160));
+        assert!(detector.observe(0.02, 160));
+        assert!(!detector.observe(0.02, 160));
+    }
+
     fn profile(provider: ProviderKind, voice: &str, model: &str) -> Profile {
         Profile {
             id: "p1".to_string(),
             name: "测试".to_string(),
             triggers: vec!["我找测试".to_string()],
             provider,
+            duplex_mode: DuplexMode::Full,
             continuous: true,
             session_timeout_secs: 30,
             model: model.to_string(),
@@ -1553,11 +1709,15 @@ mod tests {
 
     #[test]
     fn detects_voice_exit_commands() {
+        assert!(is_exit_voice_command("安静"));
+        assert!(is_exit_voice_command("安静吧。"));
+        assert!(is_exit_voice_command("请安静"));
         assert!(is_exit_voice_command("退出对话"));
         assert!(is_exit_voice_command("结束对话吧。"));
         assert!(is_exit_voice_command("请退出对话"));
         assert!(is_exit_voice_command("小爱同学。"));
         assert!(is_exit_voice_command("不聊了"));
+        assert!(!is_exit_voice_command("今天很安静"));
         assert!(!is_exit_voice_command("谢谢你，再给我讲讲"));
         assert!(!is_exit_voice_command("不要退出对话"));
         assert!(!is_exit_voice_command("退出然后呢"));
@@ -1693,5 +1853,59 @@ mod tests {
         }
         let len = skill.pending.lock().unwrap().len();
         assert_eq!(len, MAX_PENDING_ROUTES);
+    }
+
+    #[test]
+    fn resolve_duplex_honors_user_half_mode_and_hardware_limit() {
+        assert_eq!(
+            resolve_duplex(DuplexMode::Full, AudioDuplex::Full),
+            AudioDuplex::Full
+        );
+        assert_eq!(
+            resolve_duplex(DuplexMode::Half, AudioDuplex::Full),
+            AudioDuplex::Half
+        );
+        assert_eq!(
+            resolve_duplex(DuplexMode::Full, AudioDuplex::Half),
+            AudioDuplex::Half
+        );
+        assert_eq!(
+            resolve_duplex(DuplexMode::Half, AudioDuplex::Half),
+            AudioDuplex::Half
+        );
+    }
+
+    #[test]
+    fn half_duplex_gate_guards_playback_tail_on_full_duplex_speakers() {
+        let mut gate = HalfDuplexGate::default();
+        let now = Instant::now();
+        assert!(!gate.is_uplink_blocked(false));
+        assert!(gate.on_output_started());
+        assert!(!gate.on_output_started());
+        assert!(gate.is_uplink_blocked(true));
+
+        // On a full-duplex speaker, unmuting is delayed by HALF_DUPLEX_END_GUARD.
+        assert!(!gate.on_output_done(AudioDuplex::Full, now));
+        assert!(gate.is_guard_active());
+        assert!(gate.is_uplink_blocked(false));
+        assert!(!gate.poll_resume(now + HALF_DUPLEX_END_GUARD - Duration::from_millis(10)));
+        assert!(gate.is_uplink_blocked(false));
+        assert!(gate.poll_resume(now + HALF_DUPLEX_END_GUARD));
+        assert!(!gate.is_guard_active());
+        assert!(!gate.is_uplink_blocked(false));
+        assert!(!gate.poll_resume(now + HALF_DUPLEX_END_GUARD + Duration::from_millis(20)));
+
+        // On a hardware half-duplex speaker, unmuting happens immediately.
+        assert!(gate.on_output_started());
+        assert!(gate.on_output_done(AudioDuplex::Half, now));
+        assert!(!gate.is_guard_active());
+        assert!(!gate.is_uplink_blocked(false));
+
+        // Interruption clears guard and notifies provider when muted.
+        assert!(gate.on_output_started());
+        assert!(!gate.on_output_done(AudioDuplex::Full, now));
+        assert!(gate.on_interrupted());
+        assert!(!gate.is_guard_active());
+        assert!(!gate.on_interrupted());
     }
 }

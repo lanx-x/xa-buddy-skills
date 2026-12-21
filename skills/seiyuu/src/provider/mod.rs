@@ -1,4 +1,4 @@
-pub mod combo;
+pub mod cascade;
 pub mod doubao;
 pub mod realtime;
 pub mod xiaozhi;
@@ -13,7 +13,7 @@ use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
 use crate::config::{Profile, ProviderKind, ProvidersConfig};
-use combo::ComboProvider;
+use cascade::CascadeProvider;
 use xiaozhi::XiaozhiProvider;
 
 /// A provider-normalized PCM stream, always 16-bit little-endian mono samples.
@@ -299,7 +299,7 @@ pub async fn connect_duplex(
             )
             .await
         }
-        ProviderKind::Xiaozhi | ProviderKind::Combo | ProviderKind::LegacyRealtime => {
+        ProviderKind::Xiaozhi | ProviderKind::Cascade | ProviderKind::LegacyRealtime => {
             bail!("当前角色的 Provider 不支持双向音频会话")
         }
     }
@@ -307,14 +307,14 @@ pub async fn connect_duplex(
 
 pub struct VoiceProvider {
     xiaozhi: XiaozhiProvider,
-    combo: ComboProvider,
+    cascade: CascadeProvider,
 }
 
 impl VoiceProvider {
     pub fn new() -> Self {
         Self {
             xiaozhi: XiaozhiProvider::new(),
-            combo: ComboProvider::new(),
+            cascade: CascadeProvider::new(),
         }
     }
 
@@ -331,9 +331,9 @@ impl VoiceProvider {
     ) -> Result<PcmTurn> {
         match profile.provider {
             ProviderKind::Xiaozhi => self.xiaozhi.ask(profile, session_id, text).await,
-            ProviderKind::Combo => {
-                self.combo
-                    .ask(profile, &providers.combo, session_id, text)
+            ProviderKind::Cascade => {
+                self.cascade
+                    .ask(profile, &providers.cascade, session_id, text)
                     .await
             }
             ProviderKind::Doubao
@@ -347,12 +347,12 @@ impl VoiceProvider {
 
     pub fn clear_sessions(&self) {
         self.xiaozhi.clear_sessions();
-        self.combo.clear_sessions();
+        self.cascade.clear_sessions();
     }
 
     pub fn clear_profile_sessions(&self, profile_id: &str) {
         self.xiaozhi.clear_profile_sessions(profile_id);
-        self.combo.clear_profile_sessions(profile_id);
+        self.cascade.clear_profile_sessions(profile_id);
     }
 }
 

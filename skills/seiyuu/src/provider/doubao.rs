@@ -43,7 +43,7 @@ pub async fn connect(profile: &Profile, cfg: &DoubaoProviderConfig) -> Result<Du
         .insert("X-Api-Key", cfg.api_key.trim().parse()?);
     request
         .headers_mut()
-        .insert("User-Agent", "xa-buddy-seiyuu-skill/0.2.0".parse()?);
+        .insert("User-Agent", format!("xa-buddy-seiyuu-skill/{}", env!("CARGO_PKG_VERSION")).parse()?);
 
     let connect_started = Instant::now();
     let (mut socket, response) = timeout(Duration::from_secs(15), connect_async(request))
@@ -135,6 +135,7 @@ async fn run_task(
     event_tx: Sender<VoiceEvent>,
 ) {
     let mut response_active = false;
+    let mut cancelling = false;
     let mut transcript = String::new();
     loop {
         tokio::select! {
@@ -160,6 +161,7 @@ async fn run_task(
                                 break;
                             }
                             response_active = false;
+                            cancelling = true;
                         }
                     }
                     Some(DuplexCommand::OutputStarted) => {
@@ -210,7 +212,12 @@ async fn run_task(
                                 continue;
                             }
                         };
-                        match parse_event(&value, &mut response_active, &mut transcript) {
+                        match parse_event(
+                            &value,
+                            &mut response_active,
+                            &mut cancelling,
+                            &mut transcript,
+                        ) {
                             ParsedEvent::Continue(events) => {
                                 for event in events {
                                     if event_tx.send(event).await.is_err() {
@@ -252,13 +259,19 @@ enum ParsedEvent {
     Error(String),
 }
 
-fn parse_event(value: &Value, response_active: &mut bool, transcript: &mut String) -> ParsedEvent {
+fn parse_event(
+    value: &Value,
+    response_active: &mut bool,
+    cancelling: &mut bool,
+    transcript: &mut String,
+) -> ParsedEvent {
     let event_type = value["type"].as_str().unwrap_or("");
     match event_type {
         "error" => ParsedEvent::Error(extract_error_message(value)),
         "session.closed" => ParsedEvent::Closed,
         "input_audio_buffer.speech_started"
         | "conversation.item.input_audio_transcription.started" => {
+            *cancelling = false;
             transcript.clear();
             // Keep response_active intact so a client CancelResponse can still reach
             // providers that do not auto-cancel on speech_started. Duplicate cancel
@@ -282,10 +295,13 @@ fn parse_event(value: &Value, response_active: &mut bool, transcript: &mut Strin
             transcript.clear();
             ParsedEvent::Continue(events)
         }
-        "response.output_audio.started" => {
+        "response.created" | "response.output_audio.started" => {
             *response_active = true;
+            *cancelling = false;
             ParsedEvent::Continue(vec![VoiceEvent::Activity])
         }
+        // Drop late in-flight deltas between response.cancel and the cancelled response.done.
+        "response.output_audio.delta" if *cancelling => ParsedEvent::Continue(Vec::new()),
         "response.output_audio.delta" => {
             let Some(delta) = value["delta"].as_str().or_else(|| value["audio"].as_str()) else {
                 return ParsedEvent::Continue(vec![VoiceEvent::Activity]);
@@ -306,6 +322,7 @@ fn parse_event(value: &Value, response_active: &mut bool, transcript: &mut Strin
         "response.output_audio.done" => ParsedEvent::Continue(vec![VoiceEvent::Activity]),
         "response.done" => {
             *response_active = false;
+            *cancelling = false;
             let status = value
                 .pointer("/response/status")
                 .and_then(|v| v.as_str())
@@ -327,6 +344,7 @@ fn parse_event(value: &Value, response_active: &mut bool, transcript: &mut Strin
         }
         "response.canceled" | "response.cancelled" => {
             *response_active = false;
+            *cancelling = false;
             ParsedEvent::Continue(vec![VoiceEvent::ResponseCancelled, VoiceEvent::Activity])
         }
         _ => ParsedEvent::Continue(Vec::new()),
@@ -432,6 +450,7 @@ mod tests {
             name: "豆包".to_string(),
             triggers: vec!["我找豆包".to_string()],
             provider: ProviderKind::Doubao,
+            duplex_mode: crate::config::DuplexMode::Full,
             continuous: true,
             session_timeout_secs: 30,
             model: String::new(),
@@ -484,14 +503,16 @@ mod tests {
     #[test]
     fn maps_cancelled_response_done_to_response_cancelled() {
         let mut active = true;
+        let mut cancelling = true;
         let mut transcript = String::new();
         let value = json!({
             "type": "response.done",
             "response": {"status": "cancelled"}
         });
-        match parse_event(&value, &mut active, &mut transcript) {
+        match parse_event(&value, &mut active, &mut cancelling, &mut transcript) {
             ParsedEvent::Continue(events) => {
                 assert!(!active);
+                assert!(!cancelling);
                 assert!(events
                     .iter()
                     .any(|event| matches!(event, VoiceEvent::ResponseCancelled)));
@@ -503,12 +524,13 @@ mod tests {
     #[test]
     fn emits_final_transcript_only_on_completed() {
         let mut active = false;
+        let mut cancelling = false;
         let mut transcript = String::new();
         let delta = json!({
             "type": "conversation.item.input_audio_transcription.delta",
             "delta": "退出"
         });
-        match parse_event(&delta, &mut active, &mut transcript) {
+        match parse_event(&delta, &mut active, &mut cancelling, &mut transcript) {
             ParsedEvent::Continue(events) => {
                 assert!(!events
                     .iter()
@@ -520,7 +542,7 @@ mod tests {
             "type": "conversation.item.input_audio_transcription.completed",
             "transcript": "退出对话"
         });
-        match parse_event(&completed, &mut active, &mut transcript) {
+        match parse_event(&completed, &mut active, &mut cancelling, &mut transcript) {
             ParsedEvent::Continue(events) => {
                 assert!(events.iter().any(
                     |event| matches!(event, VoiceEvent::UserTranscriptCompleted(text) if text == "退出对话")
@@ -531,14 +553,48 @@ mod tests {
     }
 
     #[test]
-    fn malformed_audio_delta_is_dropped_without_error() {
+    fn cancelled_audio_does_not_restart_playback_but_next_response_does() {
         let mut active = false;
+        let mut cancelling = true;
+        let mut transcript = String::new();
+        let delta = json!({"type": "response.output_audio.delta", "delta": "AQI="});
+        let ParsedEvent::Continue(events) =
+            parse_event(&delta, &mut active, &mut cancelling, &mut transcript)
+        else {
+            panic!("expected stale frame to be discarded");
+        };
+        assert!(events.is_empty());
+        assert!(!active);
+
+        let done = json!({"type": "response.done", "response": {"status": "cancelled"}});
+        let _ = parse_event(&done, &mut active, &mut cancelling, &mut transcript);
+        assert!(!cancelling);
+
+        // Even if a duplicate cancel leaves cancelling=true, a new speech turn clears it.
+        cancelling = true;
+        let speech = json!({"type": "input_audio_buffer.speech_started"});
+        let _ = parse_event(&speech, &mut active, &mut cancelling, &mut transcript);
+        assert!(!cancelling);
+
+        let ParsedEvent::Continue(events) =
+            parse_event(&delta, &mut active, &mut cancelling, &mut transcript)
+        else {
+            panic!("expected next response audio to play");
+        };
+        assert!(events.iter().any(|e| matches!(e, VoiceEvent::Audio(_))));
+        assert!(active);
+    }
+
+    #[test]
+    fn malformed_audio_delta_is_dropped_without_error() {
+        let mut active = true;
+        let mut cancelling = false;
         let mut transcript = String::new();
         let value = json!({
             "type": "response.output_audio.delta",
             "delta": "%%%"
         });
-        match parse_event(&value, &mut active, &mut transcript) {
+        match parse_event(&value, &mut active, &mut cancelling, &mut transcript) {
             ParsedEvent::Continue(events) => {
                 assert!(events
                     .iter()

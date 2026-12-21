@@ -18,7 +18,7 @@ pub fn default_doubao_ws_url() -> String {
     "wss://openspeech.bytedance.com/api/v3/duplex/realtime/dialogue".to_string()
 }
 
-pub fn default_combo_llm_base_url() -> String {
+pub fn default_cascade_llm_base_url() -> String {
     "https://api.deepseek.com".to_string()
 }
 
@@ -30,7 +30,7 @@ pub fn default_openai_tts_url() -> String {
     "https://api.openai.com/v1/audio/speech".to_string()
 }
 
-pub fn default_combo_tts_url(protocol: TtsProtocol) -> String {
+pub fn default_cascade_tts_url(protocol: TtsProtocol) -> String {
     match protocol {
         TtsProtocol::Doubao => default_doubao_tts_url(),
         TtsProtocol::OpenAi => default_openai_tts_url(),
@@ -87,8 +87,8 @@ pub struct ProvidersConfig {
     pub xiaozhi: XiaozhiProviderConfig,
     #[serde(default)]
     pub doubao: DoubaoProviderConfig,
-    #[serde(default)]
-    pub combo: ComboProviderConfig,
+    #[serde(default, alias = "combo")]
+    pub cascade: CascadeProviderConfig,
     #[serde(default = "default_openai_realtime_config")]
     pub openai_realtime: RealtimeProviderConfig,
     #[serde(default = "default_qwen_realtime_config")]
@@ -117,7 +117,7 @@ impl Default for ProvidersConfig {
         Self {
             xiaozhi: XiaozhiProviderConfig::default(),
             doubao: DoubaoProviderConfig::default(),
-            combo: ComboProviderConfig::default(),
+            cascade: CascadeProviderConfig::default(),
             openai_realtime: default_openai_realtime_config(),
             qwen_realtime: default_qwen_realtime_config(),
             legacy_realtime: LegacyRealtimeProviderConfig::default(),
@@ -165,24 +165,24 @@ pub enum TtsProtocol {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ComboLlmConfig {
-    #[serde(default = "default_combo_llm_base_url")]
+pub struct CascadeLlmConfig {
+    #[serde(default = "default_cascade_llm_base_url")]
     pub base_url: String,
     #[serde(default)]
     pub api_key: String,
 }
 
-impl Default for ComboLlmConfig {
+impl Default for CascadeLlmConfig {
     fn default() -> Self {
         Self {
-            base_url: default_combo_llm_base_url(),
+            base_url: default_cascade_llm_base_url(),
             api_key: String::new(),
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ComboTtsConfig {
+pub struct CascadeTtsConfig {
     #[serde(default)]
     pub protocol: TtsProtocol,
     #[serde(default = "default_doubao_tts_url")]
@@ -195,7 +195,7 @@ pub struct ComboTtsConfig {
     pub model: String,
 }
 
-impl Default for ComboTtsConfig {
+impl Default for CascadeTtsConfig {
     fn default() -> Self {
         Self {
             protocol: TtsProtocol::default(),
@@ -208,11 +208,11 @@ impl Default for ComboTtsConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct ComboProviderConfig {
+pub struct CascadeProviderConfig {
     #[serde(default)]
-    pub llm: ComboLlmConfig,
+    pub llm: CascadeLlmConfig,
     #[serde(default)]
-    pub tts: ComboTtsConfig,
+    pub tts: CascadeTtsConfig,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -266,12 +266,21 @@ impl Default for LegacyRealtimeProviderConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DuplexMode {
+    Full,
+    #[default]
+    Half,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderKind {
     Xiaozhi,
     Doubao,
-    Combo,
+    #[serde(alias = "combo")]
+    Cascade,
     #[serde(rename = "openai_realtime")]
     OpenAiRealtime,
     #[serde(rename = "qwen_realtime")]
@@ -279,6 +288,15 @@ pub enum ProviderKind {
     /// Legacy single-Realtime provider kind; migrated on load.
     #[serde(rename = "realtime")]
     LegacyRealtime,
+}
+
+impl ProviderKind {
+    pub fn supports_full_duplex(self) -> bool {
+        matches!(
+            self,
+            Self::Doubao | Self::OpenAiRealtime | Self::QwenRealtime
+        )
+    }
 }
 
 impl Default for ProviderKind {
@@ -297,6 +315,8 @@ pub struct Profile {
     pub triggers: Vec<String>,
     #[serde(default)]
     pub provider: ProviderKind,
+    #[serde(default)]
+    pub duplex_mode: DuplexMode,
     #[serde(default = "default_true")]
     pub continuous: bool,
     #[serde(default = "default_timeout")]
@@ -455,7 +475,7 @@ pub struct PublicConfig {
 pub struct PublicProviders {
     pub xiaozhi: XiaozhiProviderConfig,
     pub doubao: PublicDoubaoProvider,
-    pub combo: PublicComboProvider,
+    pub cascade: PublicCascadeProvider,
     pub openai_realtime: PublicRealtimeProvider,
     pub qwen_realtime: PublicRealtimeProvider,
 }
@@ -467,13 +487,13 @@ pub struct PublicDoubaoProvider {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct PublicComboLlm {
+pub struct PublicCascadeLlm {
     pub base_url: String,
     pub has_api_key: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct PublicComboTts {
+pub struct PublicCascadeTts {
     pub protocol: TtsProtocol,
     pub url: String,
     pub resource_id: String,
@@ -482,9 +502,9 @@ pub struct PublicComboTts {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct PublicComboProvider {
-    pub llm: PublicComboLlm,
-    pub tts: PublicComboTts,
+pub struct PublicCascadeProvider {
+    pub llm: PublicCascadeLlm,
+    pub tts: PublicCascadeTts,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -499,6 +519,7 @@ pub struct PublicProfile {
     pub name: String,
     pub triggers: Vec<String>,
     pub provider: ProviderKind,
+    pub duplex_mode: DuplexMode,
     pub continuous: bool,
     pub session_timeout_secs: u64,
     pub model: String,
@@ -516,17 +537,17 @@ impl PublicConfig {
                     ws_url: cfg.providers.doubao.ws_url.clone(),
                     has_api_key: !cfg.providers.doubao.api_key.trim().is_empty(),
                 },
-                combo: PublicComboProvider {
-                    llm: PublicComboLlm {
-                        base_url: cfg.providers.combo.llm.base_url.clone(),
-                        has_api_key: !cfg.providers.combo.llm.api_key.trim().is_empty(),
+                cascade: PublicCascadeProvider {
+                    llm: PublicCascadeLlm {
+                        base_url: cfg.providers.cascade.llm.base_url.clone(),
+                        has_api_key: !cfg.providers.cascade.llm.api_key.trim().is_empty(),
                     },
-                    tts: PublicComboTts {
-                        protocol: cfg.providers.combo.tts.protocol,
-                        url: cfg.providers.combo.tts.url.clone(),
-                        resource_id: cfg.providers.combo.tts.resource_id.clone(),
-                        model: cfg.providers.combo.tts.model.clone(),
-                        has_api_key: !cfg.providers.combo.tts.api_key.trim().is_empty(),
+                    tts: PublicCascadeTts {
+                        protocol: cfg.providers.cascade.tts.protocol,
+                        url: cfg.providers.cascade.tts.url.clone(),
+                        resource_id: cfg.providers.cascade.tts.resource_id.clone(),
+                        model: cfg.providers.cascade.tts.model.clone(),
+                        has_api_key: !cfg.providers.cascade.tts.api_key.trim().is_empty(),
                     },
                 },
                 openai_realtime: PublicRealtimeProvider {
@@ -546,6 +567,11 @@ impl PublicConfig {
                     name: profile.name.clone(),
                     triggers: profile.triggers.clone(),
                     provider: profile.provider,
+                    duplex_mode: if profile.provider.supports_full_duplex() {
+                        profile.duplex_mode
+                    } else {
+                        DuplexMode::Half
+                    },
                     continuous: profile.continuous,
                     session_timeout_secs: profile.session_timeout_secs,
                     model: profile.model.clone(),
@@ -576,6 +602,8 @@ pub struct ProfileInput {
     pub triggers: Vec<String>,
     #[serde(default)]
     pub provider: ProviderKind,
+    #[serde(default)]
+    pub duplex_mode: DuplexMode,
     #[serde(default = "default_true")]
     pub continuous: bool,
     #[serde(default = "default_timeout")]
@@ -679,30 +707,30 @@ pub fn merge_provider_config(
         doubao_key
     };
 
-    providers.combo.llm.base_url = providers.combo.llm.base_url.trim().to_string();
-    if providers.combo.llm.base_url.is_empty() {
-        providers.combo.llm.base_url = default_combo_llm_base_url();
+    providers.cascade.llm.base_url = providers.cascade.llm.base_url.trim().to_string();
+    if providers.cascade.llm.base_url.is_empty() {
+        providers.cascade.llm.base_url = default_cascade_llm_base_url();
     }
-    let combo_llm_key = providers.combo.llm.api_key.trim().to_string();
-    providers.combo.llm.api_key = if combo_llm_key.is_empty() {
-        existing.combo.llm.api_key.clone()
+    let cascade_llm_key = providers.cascade.llm.api_key.trim().to_string();
+    providers.cascade.llm.api_key = if cascade_llm_key.is_empty() {
+        existing.cascade.llm.api_key.clone()
     } else {
-        combo_llm_key
+        cascade_llm_key
     };
-    providers.combo.tts.url = providers.combo.tts.url.trim().to_string();
-    if providers.combo.tts.url.is_empty() {
-        providers.combo.tts.url = default_combo_tts_url(providers.combo.tts.protocol);
+    providers.cascade.tts.url = providers.cascade.tts.url.trim().to_string();
+    if providers.cascade.tts.url.is_empty() {
+        providers.cascade.tts.url = default_cascade_tts_url(providers.cascade.tts.protocol);
     }
-    providers.combo.tts.resource_id = providers.combo.tts.resource_id.trim().to_string();
-    if providers.combo.tts.resource_id.is_empty() {
-        providers.combo.tts.resource_id = default_doubao_tts_resource_id();
+    providers.cascade.tts.resource_id = providers.cascade.tts.resource_id.trim().to_string();
+    if providers.cascade.tts.resource_id.is_empty() {
+        providers.cascade.tts.resource_id = default_doubao_tts_resource_id();
     }
-    providers.combo.tts.model = providers.combo.tts.model.trim().to_string();
-    let combo_tts_key = providers.combo.tts.api_key.trim().to_string();
-    providers.combo.tts.api_key = if combo_tts_key.is_empty() {
-        existing.combo.tts.api_key.clone()
+    providers.cascade.tts.model = providers.cascade.tts.model.trim().to_string();
+    let cascade_tts_key = providers.cascade.tts.api_key.trim().to_string();
+    providers.cascade.tts.api_key = if cascade_tts_key.is_empty() {
+        existing.cascade.tts.api_key.clone()
     } else {
-        combo_tts_key
+        cascade_tts_key
     };
 
     providers.openai_realtime.ws_url = providers.openai_realtime.ws_url.trim().to_string();
@@ -802,7 +830,7 @@ pub fn build_config(input: VoiceConfigInput, existing: &VoiceConfig) -> Result<V
                 }
                 None
             }
-            ProviderKind::Combo => {
+            ProviderKind::Cascade => {
                 if model.is_empty() {
                     bail!("角色「{name}」需要填写 LLM 模型");
                 }
@@ -825,11 +853,18 @@ pub fn build_config(input: VoiceConfigInput, existing: &VoiceConfig) -> Result<V
             }
         };
 
+        let duplex_mode = if item.provider.supports_full_duplex() {
+            item.duplex_mode
+        } else {
+            DuplexMode::Half
+        };
+
         profiles.push(Profile {
             id,
             name,
             triggers,
             provider: item.provider,
+            duplex_mode,
             continuous: item.continuous,
             session_timeout_secs: item.session_timeout_secs.clamp(5, 180),
             model,
@@ -965,7 +1000,7 @@ pub fn prepare_loaded_config(cfg: &mut VoiceConfig) -> Result<bool> {
                 }
             }
             ProviderKind::Doubao
-            | ProviderKind::Combo
+            | ProviderKind::Cascade
             | ProviderKind::OpenAiRealtime
             | ProviderKind::QwenRealtime
             | ProviderKind::LegacyRealtime => {
@@ -974,6 +1009,10 @@ pub fn prepare_loaded_config(cfg: &mut VoiceConfig) -> Result<bool> {
                     dirty = true;
                 }
             }
+        }
+        if !profile.provider.supports_full_duplex() && profile.duplex_mode != DuplexMode::Half {
+            profile.duplex_mode = DuplexMode::Half;
+            dirty = true;
         }
     }
     validate_profile_triggers(&cfg.profiles)?;
@@ -1026,11 +1065,11 @@ mod tests {
         assert_eq!(cfg.providers.doubao.ws_url, default_doubao_ws_url());
         assert!(cfg.providers.doubao.api_key.is_empty());
         assert_eq!(
-            cfg.providers.combo.llm.base_url,
-            default_combo_llm_base_url()
+            cfg.providers.cascade.llm.base_url,
+            default_cascade_llm_base_url()
         );
-        assert_eq!(cfg.providers.combo.tts.protocol, TtsProtocol::Doubao);
-        assert!(cfg.providers.combo.tts.api_key.is_empty());
+        assert_eq!(cfg.providers.cascade.tts.protocol, TtsProtocol::Doubao);
+        assert!(cfg.providers.cascade.tts.api_key.is_empty());
     }
 
     #[test]
@@ -1116,6 +1155,7 @@ mod tests {
                     name: "小智".to_string(),
                     triggers: vec!["我找小智".to_string()],
                     provider: ProviderKind::Xiaozhi,
+                    duplex_mode: DuplexMode::Full,
                     continuous: true,
                     session_timeout_secs: 30,
                     model: String::new(),
@@ -1127,6 +1167,7 @@ mod tests {
                     name: "猴哥".to_string(),
                     triggers: vec!["我找猴哥".to_string()],
                     provider: ProviderKind::Xiaozhi,
+                    duplex_mode: DuplexMode::Full,
                     continuous: false,
                     session_timeout_secs: 500,
                     model: String::new(),
@@ -1155,6 +1196,7 @@ mod tests {
                     name: "猴哥".to_string(),
                     triggers: vec!["我找猴哥".to_string()],
                     provider: ProviderKind::Xiaozhi,
+                    duplex_mode: DuplexMode::Full,
                     continuous: true,
                     session_timeout_secs: 30,
                     model: String::new(),
@@ -1181,6 +1223,7 @@ mod tests {
                         name: "猴哥".to_string(),
                         triggers: vec!["我找猴哥".to_string()],
                         provider: ProviderKind::Xiaozhi,
+                        duplex_mode: DuplexMode::Full,
                         continuous: true,
                         session_timeout_secs: 30,
                         model: String::new(),
@@ -1192,6 +1235,7 @@ mod tests {
                         name: "赵云".to_string(),
                         triggers: vec!["我找 猴哥".to_string()],
                         provider: ProviderKind::Xiaozhi,
+                        duplex_mode: DuplexMode::Full,
                         continuous: true,
                         session_timeout_secs: 30,
                         model: String::new(),
@@ -1212,6 +1256,7 @@ mod tests {
                     name: "大圣".to_string(),
                     triggers: vec!["我找大圣".to_string()],
                     provider: ProviderKind::Xiaozhi,
+                    duplex_mode: DuplexMode::Full,
                     continuous: false,
                     session_timeout_secs: 45,
                     model: String::new(),
@@ -1233,8 +1278,8 @@ mod tests {
     fn provider_secrets_are_preserved_on_save_and_hidden_from_public_config() {
         let mut existing = VoiceConfig::default();
         existing.providers.doubao.api_key = "doubao-secret".to_string();
-        existing.providers.combo.llm.api_key = "llm-secret".to_string();
-        existing.providers.combo.tts.api_key = "tts-secret".to_string();
+        existing.providers.cascade.llm.api_key = "llm-secret".to_string();
+        existing.providers.cascade.tts.api_key = "tts-secret".to_string();
         existing.providers.openai_realtime.api_key = "openai-secret".to_string();
         existing.providers.qwen_realtime.api_key = "qwen-secret".to_string();
 
@@ -1245,12 +1290,12 @@ mod tests {
                     ws_url: " wss://example.test/realtime ".to_string(),
                     api_key: String::new(),
                 },
-                combo: ComboProviderConfig {
-                    llm: ComboLlmConfig {
+                cascade: CascadeProviderConfig {
+                    llm: CascadeLlmConfig {
                         base_url: " https://example.test/v1/ ".to_string(),
                         api_key: String::new(),
                     },
-                    tts: ComboTtsConfig {
+                    tts: CascadeTtsConfig {
                         protocol: TtsProtocol::OpenAi,
                         url: " https://example.test/audio/speech ".to_string(),
                         api_key: String::new(),
@@ -1274,6 +1319,7 @@ mod tests {
                     name: "赵云".to_string(),
                     triggers: vec!["我找赵云".to_string()],
                     provider: ProviderKind::Doubao,
+                    duplex_mode: DuplexMode::Full,
                     continuous: true,
                     session_timeout_secs: 30,
                     model: " ignored ".to_string(),
@@ -1281,10 +1327,11 @@ mod tests {
                     instructions: " 你是赵云 ".to_string(),
                 },
                 ProfileInput {
-                    id: "combo".to_string(),
+                    id: "cascade".to_string(),
                     name: "组合".to_string(),
                     triggers: vec!["我找组合".to_string()],
-                    provider: ProviderKind::Combo,
+                    provider: ProviderKind::Cascade,
+                    duplex_mode: DuplexMode::Full,
                     continuous: true,
                     session_timeout_secs: 30,
                     model: " gpt-test ".to_string(),
@@ -1296,6 +1343,7 @@ mod tests {
                     name: "千问".to_string(),
                     triggers: vec!["我找千问".to_string()],
                     provider: ProviderKind::QwenRealtime,
+                    duplex_mode: DuplexMode::Full,
                     continuous: true,
                     session_timeout_secs: 30,
                     model: "qwen-audio-3.1-realtime-plus".to_string(),
@@ -1306,21 +1354,21 @@ mod tests {
         };
         let cfg = build_config(input, &existing).unwrap();
         assert_eq!(cfg.providers.doubao.api_key, "doubao-secret");
-        assert_eq!(cfg.providers.combo.llm.api_key, "llm-secret");
-        assert_eq!(cfg.providers.combo.tts.api_key, "tts-secret");
+        assert_eq!(cfg.providers.cascade.llm.api_key, "llm-secret");
+        assert_eq!(cfg.providers.cascade.tts.api_key, "tts-secret");
         assert_eq!(cfg.providers.openai_realtime.api_key, "openai-secret");
         assert_eq!(cfg.providers.qwen_realtime.api_key, "qwen-secret");
         assert_eq!(cfg.providers.doubao.ws_url, "wss://example.test/realtime");
-        assert_eq!(cfg.providers.combo.llm.base_url, "https://example.test/v1/");
+        assert_eq!(cfg.providers.cascade.llm.base_url, "https://example.test/v1/");
         assert_eq!(
-            cfg.providers.combo.tts.url,
+            cfg.providers.cascade.tts.url,
             "https://example.test/audio/speech"
         );
         assert_eq!(
-            cfg.providers.combo.tts.resource_id,
+            cfg.providers.cascade.tts.resource_id,
             default_doubao_tts_resource_id()
         );
-        assert_eq!(cfg.providers.combo.tts.model, "tts-model");
+        assert_eq!(cfg.providers.cascade.tts.model, "tts-model");
         assert_eq!(
             cfg.providers.openai_realtime.ws_url,
             default_openai_realtime_ws_url()
@@ -1474,6 +1522,7 @@ mod tests {
                         name: "同名".to_string(),
                         triggers: vec!["我找同名".to_string()],
                         provider: ProviderKind::Doubao,
+                        duplex_mode: DuplexMode::Full,
                         continuous: true,
                         session_timeout_secs: 30,
                         model: String::new(),
@@ -1485,6 +1534,7 @@ mod tests {
                         name: "同名".to_string(),
                         triggers: vec!["我找同名".to_string()],
                         provider: ProviderKind::Doubao,
+                        duplex_mode: DuplexMode::Full,
                         continuous: true,
                         session_timeout_secs: 30,
                         model: String::new(),
@@ -1508,6 +1558,7 @@ mod tests {
                     name: "刘备".to_string(),
                     triggers: vec!["  ".to_string()],
                     provider: ProviderKind::QwenRealtime,
+                    duplex_mode: DuplexMode::Full,
                     continuous: true,
                     session_timeout_secs: 30,
                     model: "qwen-audio-3.1-realtime-plus".to_string(),
@@ -1530,7 +1581,8 @@ mod tests {
                     id: "a".to_string(),
                     name: "组合".to_string(),
                     triggers: vec!["我找组合".to_string()],
-                    provider: ProviderKind::Combo,
+                    provider: ProviderKind::Cascade,
+                    duplex_mode: DuplexMode::Full,
                     continuous: true,
                     session_timeout_secs: 30,
                     model: String::new(),
@@ -1550,6 +1602,7 @@ mod tests {
                     name: "千问".to_string(),
                     triggers: vec!["我找千问".to_string()],
                     provider: ProviderKind::QwenRealtime,
+                    duplex_mode: DuplexMode::Full,
                     continuous: true,
                     session_timeout_secs: 30,
                     model: "qwen-audio-3.1-realtime-plus".to_string(),
@@ -1569,6 +1622,7 @@ mod tests {
                     name: "豆包".to_string(),
                     triggers: vec!["我找豆包".to_string()],
                     provider: ProviderKind::Doubao,
+                    duplex_mode: DuplexMode::Full,
                     continuous: true,
                     session_timeout_secs: 30,
                     model: String::new(),
@@ -1591,6 +1645,7 @@ mod tests {
                     name: "猴哥".to_string(),
                     triggers: vec!["我找猴哥".to_string()],
                     provider: ProviderKind::Xiaozhi,
+                    duplex_mode: DuplexMode::Full,
                     continuous: true,
                     session_timeout_secs: 30,
                     model: String::new(),
@@ -1610,5 +1665,104 @@ mod tests {
         assert!(!json.contains("secret-challenge"));
         assert!(!json.contains("secret.example"));
         assert!(json.contains("我找猴哥"));
+    }
+
+    #[test]
+    fn duplex_mode_defaults_to_half_and_normalizes_turn_based_providers() {
+        assert_eq!(
+            serde_json::to_string(&DuplexMode::Full).unwrap(),
+            "\"full\""
+        );
+        assert_eq!(
+            serde_json::to_string(&DuplexMode::Half).unwrap(),
+            "\"half\""
+        );
+
+        let mut loaded: VoiceConfig = serde_json::from_value(serde_json::json!({
+            "profiles": [
+                {
+                    "id": "db1",
+                    "name": "豆包",
+                    "triggers": ["我找豆包"],
+                    "provider": "doubao",
+                    "voice": "zh_female_vv_uranus_bigtts"
+                },
+                {
+                    "id": "xz1",
+                    "name": "小智",
+                    "triggers": ["我找小智"],
+                    "provider": "xiaozhi",
+                    "duplex_mode": "full"
+                }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(loaded.profiles[0].duplex_mode, DuplexMode::Half);
+        assert!(prepare_loaded_config(&mut loaded).unwrap());
+        assert_eq!(loaded.profiles[0].duplex_mode, DuplexMode::Half);
+        assert_eq!(loaded.profiles[1].duplex_mode, DuplexMode::Half);
+
+        let built = build_config(
+            VoiceConfigInput {
+                providers: ProvidersConfig::default(),
+                profiles: vec![
+                    ProfileInput {
+                        id: "db1".to_string(),
+                        name: "豆包".to_string(),
+                        triggers: vec!["我找豆包".to_string()],
+                        provider: ProviderKind::Doubao,
+                        duplex_mode: DuplexMode::Full,
+                        continuous: true,
+                        session_timeout_secs: 30,
+                        model: String::new(),
+                        voice: "zh_female_vv_uranus_bigtts".to_string(),
+                        instructions: String::new(),
+                    },
+                    ProfileInput {
+                        id: "cb1".to_string(),
+                        name: "级联".to_string(),
+                        triggers: vec!["我找级联".to_string()],
+                        provider: ProviderKind::Cascade,
+                        duplex_mode: DuplexMode::Full,
+                        continuous: true,
+                        session_timeout_secs: 30,
+                        model: "deepseek-chat".to_string(),
+                        voice: "zh_female_vv_uranus_bigtts".to_string(),
+                        instructions: String::new(),
+                    },
+                ],
+            },
+            &VoiceConfig::default(),
+        )
+        .unwrap();
+        assert_eq!(built.profiles[0].duplex_mode, DuplexMode::Full);
+        assert_eq!(built.profiles[1].duplex_mode, DuplexMode::Half);
+        let public = PublicConfig::from_config(&built);
+        assert_eq!(public.profiles[0].duplex_mode, DuplexMode::Full);
+        assert_eq!(public.profiles[1].duplex_mode, DuplexMode::Half);
+    }
+
+    #[test]
+    fn accepts_legacy_combo_config_alias() {
+        let cfg: VoiceConfig = serde_json::from_value(serde_json::json!({
+            "providers": {
+                "combo": {
+                    "llm": {"base_url": "http://127.0.0.1:8000/v1", "api_key": "k1"},
+                    "tts": {"protocol": "open_ai", "url": "http://127.0.0.1:8000/v1"}
+                }
+            },
+            "profiles": [{
+                "id": "c1",
+                "name": "级联",
+                "triggers": ["我找级联"],
+                "provider": "combo",
+                "model": "qwen",
+                "voice": "alloy"
+            }]
+        }))
+        .unwrap();
+        assert_eq!(cfg.providers.cascade.llm.base_url, "http://127.0.0.1:8000/v1");
+        assert_eq!(cfg.providers.cascade.tts.protocol, TtsProtocol::OpenAi);
+        assert_eq!(cfg.profiles[0].provider, ProviderKind::Cascade);
     }
 }

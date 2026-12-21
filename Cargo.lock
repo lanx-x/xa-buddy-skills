@@ -1888,8 +1888,8 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xa-log"
-version = "0.1.19"
-source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#60b56d0666472d0f066838f558630623a675af9a"
+version = "0.2.0"
+source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#a5acd740e9a34ca6eca172baf604c2627d11ba7a"
 dependencies = [
  "serde",
  "serde_json",
@@ -1950,8 +1950,8 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-protocol"
-version = "0.1.19"
-source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#60b56d0666472d0f066838f558630623a675af9a"
+version = "0.2.0"
+source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#a5acd740e9a34ca6eca172baf604c2627d11ba7a"
 dependencies = [
  "serde",
  "serde_json",
@@ -2040,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "xa-skill-seiyuu"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2071,8 +2071,8 @@ dependencies = [
 
 [[package]]
 name = "xa-speaker-types"
-version = "0.1.19"
-source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#60b56d0666472d0f066838f558630623a675af9a"
+version = "0.2.0"
+source = "git+https://github.com/lanx-x/xa-buddy.git?branch=main#a5acd740e9a34ca6eca172baf604c2627d11ba7a"
 dependencies = [
  "serde",
 ]

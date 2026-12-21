@@ -10,7 +10,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 use tracing::{info, warn};
 
-use crate::config::{ComboLlmConfig, ComboProviderConfig, ComboTtsConfig, Profile, TtsProtocol};
+use crate::config::{CascadeLlmConfig, CascadeProviderConfig, CascadeTtsConfig, Profile, TtsProtocol};
 use crate::provider::{doubao, option, PcmTurn, ProviderOption};
 
 const TTS_SAMPLE_RATE: u32 = 24_000;
@@ -37,19 +37,19 @@ struct HistoryEntry {
     last_used: Instant,
 }
 
-pub struct ComboProvider {
+pub struct CascadeProvider {
     http: reqwest::Client,
     histories: Arc<Mutex<HashMap<SessionKey, HistoryEntry>>>,
 }
 
-impl ComboProvider {
+impl CascadeProvider {
     pub fn new() -> Self {
         Self {
             http: reqwest::Client::builder()
                 .connect_timeout(Duration::from_secs(10))
                 .timeout(Duration::from_secs(120))
                 .build()
-                .expect("build combo HTTP client"),
+                .expect("build cascade HTTP client"),
             histories: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -71,18 +71,22 @@ impl ComboProvider {
     pub async fn ask(
         &self,
         profile: &Profile,
-        cfg: &ComboProviderConfig,
+        cfg: &CascadeProviderConfig,
         session_id: &str,
         text: &str,
     ) -> Result<PcmTurn> {
-        anyhow::ensure!(
-            !cfg.llm.api_key.trim().is_empty(),
-            "请先在级联模式设置中填写 LLM API Key"
-        );
-        anyhow::ensure!(
-            !cfg.tts.api_key.trim().is_empty(),
-            "请先在级联模式设置中填写 TTS API Key"
-        );
+        if llm_requires_api_key(&cfg.llm) {
+            anyhow::ensure!(
+                !cfg.llm.api_key.trim().is_empty(),
+                "请先在级联模式设置中填写 LLM API Key"
+            );
+        }
+        if tts_requires_api_key(&cfg.tts) {
+            anyhow::ensure!(
+                !cfg.tts.api_key.trim().is_empty(),
+                "请先在级联模式设置中填写 TTS API Key"
+            );
+        }
         let model = profile.model.trim();
         let voice = profile.voice.trim();
         anyhow::ensure!(!model.is_empty(), "请先为该角色填写 LLM 模型");
@@ -137,7 +141,7 @@ impl ComboProvider {
             .await;
             if let Err(message) = result {
                 if !cancel_probe.is_closed() {
-                    warn!(error = %message, "combo cascade failed");
+                    warn!(error = %message, "cascade failed");
                     if let Some(sender) = ready_slot.take() {
                         let _ = sender.send(Err(message));
                     }
@@ -175,7 +179,7 @@ async fn run_cascade(
     histories: Arc<Mutex<HashMap<SessionKey, HistoryEntry>>>,
     profile_id: String,
     key: SessionKey,
-    cfg: ComboProviderConfig,
+    cfg: CascadeProviderConfig,
     model: String,
     voice: String,
     messages: Vec<Value>,
@@ -190,10 +194,11 @@ async fn run_cascade(
         "messages": messages,
         "stream": true,
     });
-    let response = http
-        .post(&url)
-        .bearer_auth(cfg.llm.api_key.trim())
-        .json(&body)
+    let mut request = http.post(&url).json(&body);
+    if !cfg.llm.api_key.trim().is_empty() {
+        request = request.bearer_auth(cfg.llm.api_key.trim());
+    }
+    let response = request
         .send()
         .await
         .map_err(|err| format!("LLM 请求失败：{err}"))?;
@@ -207,7 +212,7 @@ async fn run_cascade(
         ));
     }
     info!(
-        event_name = "voice.combo.llm.started",
+        event_name = "voice.cascade.llm.started",
         profile_id,
         elapsed_ms = started.elapsed().as_millis() as u64,
         "开始接收级联模式 LLM 流"
@@ -301,7 +306,7 @@ async fn run_cascade(
         }
     }
     info!(
-        event_name = "voice.combo.response.done",
+        event_name = "voice.cascade.response.done",
         profile_id,
         elapsed_ms = started.elapsed().as_millis() as u64,
         chars = full_reply.chars().count(),
@@ -312,7 +317,7 @@ async fn run_cascade(
 
 async fn synthesize_sentence(
     http: &reqwest::Client,
-    cfg: &ComboTtsConfig,
+    cfg: &CascadeTtsConfig,
     voice: &str,
     sentence: &str,
     tx: &mpsc::Sender<Vec<u8>>,
@@ -330,7 +335,7 @@ async fn synthesize_sentence(
 
 async fn synthesize_doubao_sentence(
     http: &reqwest::Client,
-    cfg: &ComboTtsConfig,
+    cfg: &CascadeTtsConfig,
     voice: &str,
     sentence: &str,
     tx: &mpsc::Sender<Vec<u8>>,
@@ -403,9 +408,76 @@ async fn synthesize_doubao_sentence(
     Ok(())
 }
 
+async fn send_openai_tts_request(
+    http: &reqwest::Client,
+    url: &str,
+    api_key: &str,
+    model: &str,
+    voice: &str,
+    sentence: &str,
+    response_format: &str,
+) -> std::result::Result<reqwest::Response, String> {
+    let body = json!({
+        "model": model,
+        "voice": voice,
+        "input": sentence,
+        "response_format": response_format,
+    });
+    let mut request = http.post(url).json(&body);
+    if !api_key.is_empty() {
+        request = request.bearer_auth(api_key);
+    }
+    request
+        .send()
+        .await
+        .map_err(|err| format!("OpenAI 兼容 TTS 请求失败：{err}"))
+}
+
+/// Find the start offset of raw PCM data inside a RIFF/WAVE header.
+/// Returns `Ok(Some(offset))` once the `data` chunk header is complete,
+/// `Ok(None)` if more header bytes are needed, or `Err(())` if not WAV.
+fn find_wav_data_offset(buf: &[u8]) -> std::result::Result<Option<usize>, ()> {
+    if buf.len() < 4 {
+        return if b"RIFF".starts_with(buf) {
+            Ok(None)
+        } else {
+            Err(())
+        };
+    }
+    if &buf[0..4] != b"RIFF" {
+        return Err(());
+    }
+    if buf.len() < 12 {
+        return Ok(None);
+    }
+    if &buf[8..12] != b"WAVE" {
+        return Err(());
+    }
+    let mut pos = 12;
+    while pos + 8 <= buf.len() {
+        let id = &buf[pos..pos + 4];
+        let size = u32::from_le_bytes([buf[pos + 4], buf[pos + 5], buf[pos + 6], buf[pos + 7]])
+            as usize;
+        pos += 8;
+        if id == b"data" {
+            return Ok(Some(pos));
+        }
+        // Subchunks are word-aligned (padded to even size).
+        let padded = size.saturating_add(size & 1);
+        let Some(next) = pos.checked_add(padded) else {
+            return Err(());
+        };
+        if next > buf.len() {
+            return Ok(None);
+        }
+        pos = next;
+    }
+    Ok(None)
+}
+
 async fn synthesize_openai_sentence(
     http: &reqwest::Client,
-    cfg: &ComboTtsConfig,
+    cfg: &CascadeTtsConfig,
     voice: &str,
     sentence: &str,
     tx: &mpsc::Sender<Vec<u8>>,
@@ -416,19 +488,28 @@ async fn synthesize_openai_sentence(
     } else {
         cfg.model.trim()
     };
-    let body = json!({
-        "model": model,
-        "voice": voice,
-        "input": sentence,
-        "response_format": "pcm",
-    });
-    let response = http
-        .post(cfg.url.trim())
-        .bearer_auth(cfg.api_key.trim())
-        .json(&body)
-        .send()
-        .await
-        .map_err(|err| format!("OpenAI 兼容 TTS 请求失败：{err}"))?;
+    let url = openai_tts_url(&cfg.url);
+    let api_key = cfg.api_key.trim();
+    let mut response =
+        send_openai_tts_request(http, &url, api_key, model, voice, sentence, "pcm").await?;
+    if matches!(
+        response.status(),
+        reqwest::StatusCode::BAD_REQUEST | reqwest::StatusCode::UNPROCESSABLE_ENTITY
+    ) {
+        let first_status = response.status();
+        let first_body = response.text().await.unwrap_or_default();
+        let retry =
+            send_openai_tts_request(http, &url, api_key, model, voice, sentence, "wav").await?;
+        if retry.status().is_success() {
+            response = retry;
+        } else {
+            return Err(format!(
+                "OpenAI 兼容 TTS 请求失败（HTTP {}）：{}",
+                first_status,
+                truncate_text(&first_body, 300)
+            ));
+        }
+    }
     let status = response.status();
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
@@ -439,6 +520,7 @@ async fn synthesize_openai_sentence(
         ));
     }
     let mut stream = response.bytes_stream();
+    let mut header_probe: Option<Vec<u8>> = Some(Vec::new());
     loop {
         if tx.is_closed() {
             return Err("音频流已取消".to_string());
@@ -450,23 +532,51 @@ async fn synthesize_openai_sentence(
         if chunk.is_empty() {
             continue;
         }
+        let payload = if let Some(mut buf) = header_probe.take() {
+            buf.extend_from_slice(&chunk);
+            match find_wav_data_offset(&buf) {
+                Ok(Some(offset)) => buf.split_off(offset),
+                Ok(None) if buf.len() < 4096 => {
+                    header_probe = Some(buf);
+                    continue;
+                }
+                Ok(None) | Err(()) => buf,
+            }
+        } else {
+            chunk.to_vec()
+        };
+        if payload.is_empty() {
+            continue;
+        }
         if let Some(sender) = ready.take() {
             let _ = sender.send(Ok(()));
         }
-        tx.send(chunk.to_vec())
+        tx.send(payload)
             .await
             .map_err(|_| "音频流已取消".to_string())?;
+    }
+    if let Some(buf) = header_probe.take() {
+        if !buf.is_empty() {
+            if let Some(sender) = ready.take() {
+                let _ = sender.send(Ok(()));
+            }
+            tx.send(buf)
+                .await
+                .map_err(|_| "音频流已取消".to_string())?;
+        }
     }
     Ok(())
 }
 
 /// Synthesize a short phrase and succeed once the first audio chunk arrives.
-pub async fn test_tts(cfg: &ComboTtsConfig, voice: &str) -> Result<()> {
-    anyhow::ensure!(!cfg.api_key.trim().is_empty(), "请先填写并保存 TTS API Key");
+pub async fn test_tts(cfg: &CascadeTtsConfig, voice: &str) -> Result<()> {
+    if tts_requires_api_key(cfg) {
+        anyhow::ensure!(!cfg.api_key.trim().is_empty(), "请先填写并保存 TTS API Key");
+    }
     anyhow::ensure!(!voice.trim().is_empty(), "缺少可用于测试的 TTS 音色");
     let http = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(45))
         .build()?;
     let (tx, _rx) = mpsc::channel::<Vec<u8>>(4);
     let (ready_tx, ready_rx) = oneshot::channel::<Result<(), String>>();
@@ -482,7 +592,7 @@ pub async fn test_tts(cfg: &ComboTtsConfig, voice: &str) -> Result<()> {
             }
         }
     });
-    let result = timeout(Duration::from_secs(20), ready_rx).await;
+    let result = timeout(Duration::from_secs(30), ready_rx).await;
     match result {
         Ok(Ok(Ok(()))) => {
             task.abort();
@@ -507,6 +617,51 @@ pub async fn test_tts(cfg: &ComboTtsConfig, voice: &str) -> Result<()> {
     }
 }
 
+fn is_official_openai_host(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    lower == "https://api.openai.com"
+        || lower.starts_with("https://api.openai.com/")
+        || lower == "http://api.openai.com"
+        || lower.starts_with("http://api.openai.com/")
+}
+
+fn is_official_deepseek_host(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    lower == "https://api.deepseek.com" || lower.starts_with("https://api.deepseek.com/")
+}
+
+fn tts_requires_api_key(cfg: &CascadeTtsConfig) -> bool {
+    match cfg.protocol {
+        TtsProtocol::Doubao => true,
+        TtsProtocol::OpenAi => is_official_openai_host(&cfg.url),
+    }
+}
+
+fn llm_requires_api_key(cfg: &CascadeLlmConfig) -> bool {
+    is_official_openai_host(&cfg.base_url) || is_official_deepseek_host(&cfg.base_url)
+}
+
+pub fn openai_tts_url(url: &str) -> String {
+    let base = url.trim().trim_end_matches('/');
+    if base.ends_with("/audio/speech") || base.contains("/audio/speech?") {
+        base.to_string()
+    } else if base.ends_with("/v1") {
+        format!("{base}/audio/speech")
+    } else if base.ends_with("/audio") {
+        format!("{base}/speech")
+    } else {
+        let without_scheme = base
+            .split_once("://")
+            .map(|(_, rest)| rest)
+            .unwrap_or(base);
+        if !without_scheme.contains('/') {
+            format!("{base}/v1/audio/speech")
+        } else {
+            format!("{base}/audio/speech")
+        }
+    }
+}
+
 pub fn chat_completions_url(base_url: &str) -> String {
     let base = base_url.trim().trim_end_matches('/');
     if base.ends_with("/chat/completions") {
@@ -525,15 +680,19 @@ pub fn models_url(base_url: &str) -> String {
     format!("{base}/models")
 }
 
-pub async fn fetch_models(cfg: &ComboLlmConfig) -> Result<Vec<String>> {
-    anyhow::ensure!(!cfg.api_key.trim().is_empty(), "请先填写并保存 LLM API Key");
+pub async fn fetch_models(cfg: &CascadeLlmConfig) -> Result<Vec<String>> {
+    if llm_requires_api_key(cfg) {
+        anyhow::ensure!(!cfg.api_key.trim().is_empty(), "请先填写并保存 LLM API Key");
+    }
     let url = models_url(&cfg.base_url);
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .build()?;
-    let response = client
-        .get(&url)
-        .bearer_auth(cfg.api_key.trim())
+    let mut request = client.get(&url);
+    if !cfg.api_key.trim().is_empty() {
+        request = request.bearer_auth(cfg.api_key.trim());
+    }
+    let response = request
         .send()
         .await
         .map_err(|err| anyhow::anyhow!("请求 LLM 模型列表失败：{err}"))?;
@@ -780,6 +939,7 @@ mod tests {
             name: "组合".to_string(),
             triggers: vec!["我找组合".to_string()],
             provider,
+            duplex_mode: crate::config::DuplexMode::Half,
             continuous: true,
             session_timeout_secs: 30,
             model: model.to_string(),
@@ -927,13 +1087,13 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        let provider = ComboProvider::new();
-        let cfg = ComboProviderConfig {
-            llm: ComboLlmConfig {
+        let provider = CascadeProvider::new();
+        let cfg = CascadeProviderConfig {
+            llm: CascadeLlmConfig {
                 base_url: format!("http://{addr}/v1"),
                 api_key: "llm-key".to_string(),
             },
-            tts: ComboTtsConfig {
+            tts: CascadeTtsConfig {
                 protocol: TtsProtocol::Doubao,
                 url: format!("http://{addr}/tts"),
                 api_key: "tts-key".to_string(),
@@ -941,7 +1101,7 @@ mod tests {
                 model: String::new(),
             },
         };
-        let profile = profile(crate::config::ProviderKind::Combo, "test-model");
+        let profile = profile(crate::config::ProviderKind::Cascade, "test-model");
         let mut turn = provider
             .ask(&profile, &cfg, "session-1", "你好")
             .await
@@ -1013,13 +1173,13 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        let provider = ComboProvider::new();
-        let cfg = ComboProviderConfig {
-            llm: ComboLlmConfig {
+        let provider = CascadeProvider::new();
+        let cfg = CascadeProviderConfig {
+            llm: CascadeLlmConfig {
                 base_url: format!("http://{addr}/v1"),
                 api_key: "llm-key".to_string(),
             },
-            tts: ComboTtsConfig {
+            tts: CascadeTtsConfig {
                 protocol: TtsProtocol::OpenAi,
                 url: format!("http://{addr}/audio/speech"),
                 api_key: "tts-key".to_string(),
@@ -1027,7 +1187,7 @@ mod tests {
                 model: "tts-model".to_string(),
             },
         };
-        let profile = profile(crate::config::ProviderKind::Combo, "test-model");
+        let profile = profile(crate::config::ProviderKind::Cascade, "test-model");
         let mut turn = provider
             .ask(&profile, &cfg, "session-openai", "你好")
             .await
@@ -1041,6 +1201,99 @@ mod tests {
             .await
             .unwrap()
             .is_none());
+        server.abort();
+    }
+
+    #[test]
+    fn normalizes_openai_tts_urls_and_strips_wav_headers() {
+        assert_eq!(
+            openai_tts_url("https://api.openai.com/v1/audio/speech"),
+            "https://api.openai.com/v1/audio/speech"
+        );
+        assert_eq!(
+            openai_tts_url("http://10.0.0.5:8000/v1"),
+            "http://10.0.0.5:8000/v1/audio/speech"
+        );
+        assert_eq!(
+            openai_tts_url("http://10.0.0.5:8000/v1/"),
+            "http://10.0.0.5:8000/v1/audio/speech"
+        );
+        assert_eq!(
+            openai_tts_url("http://10.0.0.5:8000"),
+            "http://10.0.0.5:8000/v1/audio/speech"
+        );
+        assert_eq!(
+            openai_tts_url("http://10.0.0.5:8000/v1/audio"),
+            "http://10.0.0.5:8000/v1/audio/speech"
+        );
+        assert_eq!(
+            openai_tts_url("https://proxy.example/tts"),
+            "https://proxy.example/tts/audio/speech"
+        );
+
+        // Standard 44-byte WAV header + 4 PCM bytes.
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&40u32.to_le_bytes());
+        wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&[0u8; 16]);
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&4u32.to_le_bytes());
+        wav.extend_from_slice(&[1, 2, 3, 4]);
+        assert_eq!(find_wav_data_offset(&wav), Ok(Some(44)));
+        assert_eq!(find_wav_data_offset(&[9, 8, 7, 6]), Err(()));
+    }
+
+    #[tokio::test]
+    async fn openai_tts_accepts_base_url_empty_key_and_wav_fallback() {
+        use axum::body::Body;
+        use axum::http::{HeaderMap, StatusCode};
+        use axum::response::Response;
+        use axum::routing::post;
+        use axum::{Json, Router};
+
+        async fn speech(headers: HeaderMap, Json(body): Json<Value>) -> Response {
+            assert!(headers.get("authorization").is_none());
+            if body["response_format"] == "pcm" {
+                return Response::builder()
+                    .status(StatusCode::UNPROCESSABLE_ENTITY)
+                    .body(Body::from("unsupported format pcm"))
+                    .unwrap();
+            }
+            assert_eq!(body["response_format"], "wav");
+            let mut wav = Vec::new();
+            wav.extend_from_slice(b"RIFF");
+            wav.extend_from_slice(&40u32.to_le_bytes());
+            wav.extend_from_slice(b"WAVE");
+            wav.extend_from_slice(b"fmt ");
+            wav.extend_from_slice(&16u32.to_le_bytes());
+            wav.extend_from_slice(&[0u8; 16]);
+            wav.extend_from_slice(b"data");
+            wav.extend_from_slice(&4u32.to_le_bytes());
+            wav.extend_from_slice(&[42, 43, 44, 45]);
+            Response::builder()
+                .status(StatusCode::OK)
+                .body(Body::from(wav))
+                .unwrap()
+        }
+
+        let app = Router::new().route("/v1/audio/speech", post(speech));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let cfg = CascadeTtsConfig {
+            protocol: TtsProtocol::OpenAi,
+            url: format!("http://{addr}/v1"),
+            api_key: String::new(),
+            resource_id: String::new(),
+            model: "local-tts".to_string(),
+        };
+        test_tts(&cfg, "alloy").await.unwrap();
         server.abort();
     }
 }
