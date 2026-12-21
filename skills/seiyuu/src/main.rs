@@ -1568,10 +1568,10 @@ impl VoiceSkill {
         &self,
         Path(profile_id): Path<String>,
         store: ConfigStore,
-    ) -> Result<impl IntoResponse> {
+    ) -> Result<Json<serde_json::Value>> {
         let cfg = self.snapshot();
         let Some(profile) = find_profile(&cfg.profiles, &profile_id) else {
-            bail!("角色不存在");
+            return Ok(stale_profile_response());
         };
         anyhow::ensure!(
             profile.provider == ProviderKind::Xiaozhi,
@@ -1582,7 +1582,7 @@ impl VoiceSkill {
             .clone()
             .unwrap_or_else(XiaozhiBinding::new_identity);
         if binding.bound && !binding.binding_pending {
-            return Ok(Json(binding.public()));
+            return Ok(Json(serde_json::to_value(binding.public())?));
         }
         binding.ensure_identity();
         let ota = self
@@ -1602,10 +1602,10 @@ impl VoiceSkill {
             "小智 OTA 未返回绑定验证码"
         );
         let Some(updated) = self.save_profile_binding(&profile_id, binding.clone(), &store)? else {
-            bail!("角色不存在");
+            return Ok(stale_profile_response());
         };
         let _ = updated;
-        Ok(Json(binding.public()))
+        Ok(Json(serde_json::to_value(binding.public())?))
     }
 
     #[post("/profiles/{id}/binding/check")]
@@ -1613,10 +1613,10 @@ impl VoiceSkill {
         &self,
         Path(profile_id): Path<String>,
         store: ConfigStore,
-    ) -> Result<impl IntoResponse> {
+    ) -> Result<Json<serde_json::Value>> {
         let cfg = self.snapshot();
         let Some(profile) = find_profile(&cfg.profiles, &profile_id) else {
-            bail!("角色不存在");
+            return Ok(stale_profile_response());
         };
         anyhow::ensure!(
             profile.provider == ProviderKind::Xiaozhi,
@@ -1647,11 +1647,15 @@ impl VoiceSkill {
                 .save_profile_binding(&profile_id, binding.clone(), &store)?
                 .is_none()
             {
-                bail!("角色不存在");
+                return Ok(stale_profile_response());
             }
         }
-        Ok(Json(binding.public()))
+        Ok(Json(serde_json::to_value(binding.public())?))
     }
+}
+
+fn stale_profile_response() -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "stale": true }))
 }
 
 #[cfg(test)]

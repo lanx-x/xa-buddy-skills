@@ -538,6 +538,7 @@
     let saving = false;
     let pollTimer = null;
     let copyHintTimer = null;
+    let reloadingConfig = false;
     let savedSnapshot = '';
     let nextProfileKey = 1;
     const expandedProfiles = new Set();
@@ -1629,6 +1630,10 @@
         });
         if (!r.ok) throw Error(await errorText(r));
         const binding = await r.json();
+        if (binding.stale) {
+          await reloadAfterStale();
+          return;
+        }
         profile.xiaozhi = binding;
         updateBinding(index, profile);
         if (binding.bound) {
@@ -1643,6 +1648,26 @@
         show(`获取「${profile.name || '未命名'}」绑定码失败：` + e.message, true);
       } finally {
         busy = false;
+      }
+    }
+
+    async function reloadAfterStale() {
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      if (reloadingConfig) return;
+      reloadingConfig = true;
+      try {
+        const r = await fetch(`${API}/config`);
+        if (!r.ok) return;
+        applyPublicConfig(await r.json());
+        show('角色配置已更新，已重新加载面板');
+        schedulePoll();
+      } catch {
+        // The next poll or reload retries if the skill is restarting.
+      } finally {
+        reloadingConfig = false;
       }
     }
 
@@ -1669,6 +1694,10 @@
         });
         if (!r.ok) return;
         const binding = await r.json();
+        if (binding.stale) {
+          await reloadAfterStale();
+          return;
+        }
         const wasBound = !!profile.xiaozhi.bound;
         const wasPending = !!profile.xiaozhi.binding_pending;
         profile.xiaozhi = binding;
