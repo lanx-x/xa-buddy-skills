@@ -1,13 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="64" height="64" fill="url(#g)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="64" height="64">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#60c7ff"/>
-      <stop offset="1" stop-color="#176bc9"/>
+    <linearGradient id="heat" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffd443"/>
+      <stop offset="1" stop-color="#ff7927"/>
     </linearGradient>
+    <path id="three" d="M11 4h8l2 2v4.5L19.4 12 21 13.5V18l-2 2h-8v-3.7h6v-2.6h-4.5v-3.5H17V7.7h-6Z"/>
   </defs>
-  <path d="M12 9v4M5 17v-2q0-2 2-2h10q2 0 2 2v2" fill="none" stroke="#506982" stroke-width="2"/>
-  <rect x="6" y="1" width="12" height="9" rx="2.5"/>
-  <path d="M13.3 2.2 9 6h2.6l-.9 2.8L15 5h-2.6Z" fill="#fff" stroke="#fff" stroke-width=".6" stroke-linejoin="round"/>
-  <rect x="1" y="16" width="8" height="7" rx="2" fill="#ef9943"/>
-  <rect x="15" y="16" width="8" height="7" rx="2" fill="#2fba91"/>
+  <path d="M2 5h4M1 8h3" stroke="#47aff4" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M10 1l.8 2.2L13 4l-2.2.8L10 7l-.8-2.2L7 4l2.2-.8Z" fill="#ffb624"/>
+  <g transform="translate(2.3 0) skewX(-11)" stroke-linecap="round">
+    <path d="M2 12.5l6 6m0-6-6 6" stroke="#176bc9" stroke-width="3"/>
+    <path d="M2 11l6 6m0-6-6 6" stroke="#44b7ff" stroke-width="3"/>
+    <use href="#three" y="2" fill="#de4930"/>
+    <use href="#three" fill="url(#heat)"/>
+  </g>
 </svg>

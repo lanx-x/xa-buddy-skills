@@ -30,7 +30,7 @@ The example lists every supported grant. Use only the ones you need. Voice repli
 
 ## Rules & orchestration
 
-Use the `rules` panel (规则与编排) to configure an ordered list of steps for each rule. The first enabled match wins. Steps can call other installed skills with `invoke_skill`, call HTTP endpoints with `http_request`, or run built-in actions; `invoke_skill` and `http_request` require the `compose` grant. HTTP response actions are parsed in place as speech, actions, or audio, but cannot ask follow-up questions or call skills. Only grant `send_udp` if needed; HTTP response UDP actions also require `allow_udp` on the HTTP step.
+Use the `rules` panel (组合技) to configure an ordered list of steps for each rule. The first enabled match wins. Steps can call other installed skills with `invoke_skill`, call HTTP endpoints with `http_request`, or run built-in actions; `invoke_skill` and `http_request` require the `compose` grant. HTTP response actions are parsed in place as speech, actions, or audio, but cannot ask follow-up questions or call skills. Only grant `send_udp` if needed; HTTP response UDP actions also require `allow_udp` on the HTTP step.
 
 See [configuration and HTTP step formats](https://github.com/lanx-x/xa-buddy/blob/main/docs/SKILL_DEV_GUIDE.md#使用语音规则). Use `GET` and `PUT /skills/rules/api/config` for the full rule list.
 
@@ -42,7 +42,7 @@ For the same flow, post `{"text":"早上好"}` to `/skills/rules/api/test`. No m
 
 | Skill | ID | Runtime | Tag Pattern |
 | :--- | :--- | :--- | :--- |
-| 规则与编排 | `rules` | Rust (musl) | `rules-v*` |
+| 组合技 | `rules` | Rust (musl) | `rules-v*` |
 | 日程管理 | `schedule` | Rust (musl) | `schedule-v*` |
 | 大模型对话 | `llm` | Rust (musl) | `llm-v*` |
 | 音乐库 | `music` | Rust (musl) | `music-v*` |

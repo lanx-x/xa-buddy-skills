@@ -65,7 +65,7 @@ Rust 技能统一在 `src/main.rs` 的固有 `impl` 上使用 `#[xa_skill]`。SD
 
 | 技能 | 回调与主动操作 |
 | --- | --- |
-| [规则与编排](../skills/rules/src/main.rs) | `#[triggers]` 发布启用的规则。按顺序匹配并返回有序步骤，步骤可使用内置动作、`invoke_skill` 和 `http_request`；HTTP 响应由服务端解析，不能追问或调用技能。 |
+| [组合技](../skills/rules/src/main.rs) | `#[triggers]` 发布启用的规则。按顺序匹配并返回有序步骤，步骤可使用内置动作、`invoke_skill` 和 `http_request`；HTTP 响应由服务端解析，不能追问或调用技能。 |
 | [音乐库](../skills/music/src/main.rs) | 语音使用预留的 `MediaSession`，面板播放使用 `Executor` 返回的编号。按设备和编号处理切歌、断点恢复与焦点丢失。 |
 | [电台](../skills/radio/src/main.rs) | 通过动态触发词匹配收藏。恢复时重新获取直播地址，自定义流使用 `#[audio]`。 |
 | [大模型对话](../skills/llm/src/main.rs) | 对话续接用 `expect_reply_for`，默认 10 秒。面板指定音箱播报时才调用 `Executor`。 |

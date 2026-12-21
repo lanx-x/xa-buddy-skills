@@ -1,9 +1,9 @@
 permissions = ["compose", "media_control", "set_volume", "play_media", "send_udp"]
 id = "rules"
-name = "规则与编排"
+name = "组合技"
 version = "0.3.3"
 min_server_version = "0.1.19"
-description = "按关键词或正则匹配语音，按有序步骤执行本地动作、调用其他技能或发送 HTTP 请求"
+description = "一句话触发一组动作。用关键词或正则匹配语音，按顺序执行本地动作、调用其他技能或发送 HTTP 请求。"
 icon = "icon.svg"
 entrypoint = "bin/xa-skill-rules"
 ui_dir = "ui"
